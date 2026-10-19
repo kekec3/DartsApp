@@ -41,20 +41,17 @@ abstract class DartsDatabase: RoomDatabase() {
         fun getDatabase(context: Context) : DartsDatabase {
             return instance?: synchronized(this) {
                 val go = Room.databaseBuilder(
-                    context.applicationContext,
-                    DartsDatabase::class.java,
-                    "dartsDatabase"
-                ).addCallback(DartsDatabaseCallback()).fallbackToDestructiveMigration().build()
+                                context.applicationContext,
+                                DartsDatabase::class.java,
+                                "dartsDatabase"
+                            ).addCallback(DartsDatabaseCallback()).fallbackToDestructiveMigration(false).build()
                 instance = go
                 return@synchronized go
             }
         }
     }
 
-    private class DartsDatabaseCallback() : RoomDatabase.Callback() {
+    private class DartsDatabaseCallback : Callback() {
 
-        override fun onCreate(connection: SQLiteConnection) {
-            super.onCreate(connection)
-        }
     }
 }

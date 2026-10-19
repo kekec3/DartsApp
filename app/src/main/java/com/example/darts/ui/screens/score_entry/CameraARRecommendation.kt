@@ -101,7 +101,7 @@ fun CameraArRecommendationScreen(
                     providerFuture.addListener({
                         val provider = providerFuture.get()
                         val preview = Preview.Builder().build().also {
-                            it.setSurfaceProvider(view.surfaceProvider)
+                            it.surfaceProvider = view.surfaceProvider
                         }
                         try {
                             provider.unbindAll()

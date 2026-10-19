@@ -35,7 +35,7 @@ class GameCreationViewModel @Inject constructor(
     val games: StateFlow<List<Game>> = _currentBattleId
         .filterNotNull()
         .flatMapLatest { id ->
-            gameRepository.getGamesByBattle(id) ?: flowOf(emptyList())
+            gameRepository.getGamesByBattle(id)
         }
         .stateIn(
             scope = viewModelScope,

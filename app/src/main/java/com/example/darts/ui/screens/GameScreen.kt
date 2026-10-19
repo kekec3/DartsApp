@@ -10,6 +10,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -353,7 +354,7 @@ private fun GameTopBar(
             Icon(Icons.Default.Adjust, "AR Target Helper", tint = LimePrimary)
         }
         IconButton(onClick = onStats) {
-            Icon(Icons.Default.TrendingUp, "Stats", tint = HeaderWhite)
+            Icon(Icons.AutoMirrored.Filled.TrendingUp, "Stats", tint = HeaderWhite)
         }
         IconButton(onClick = onSettings) {
             Icon(Icons.Default.Settings, "Settings", tint = HeaderWhite)

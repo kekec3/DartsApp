@@ -37,7 +37,7 @@ class GameEngineX01(
         // Bug fix: masterIn only applies while the player hasn't opened (score == target).
         // Previously this ran on every turn, so a player already at e.g. 300 still
         // needed to start each visit with a double/triple or score nothing.
-        val scored = if (!masterIn || cs.score < target) {
+        val scored = if (!masterIn || (cs.score < target)) {
             turn.totalScore()
         } else {
             var valid = false
@@ -55,7 +55,7 @@ class GameEngineX01(
 
             // ── Exact checkout ────────────────────────────────────────────
             newScore == 0 -> {
-                val validCheckout = !doubleOut || turn.lastScoringDart()?.isDouble() == true
+                val validCheckout = !doubleOut || (turn.lastScoringDart()?.isDouble() == true)
 
                 if (!validCheckout) {
                     // Hit the right number but with the wrong dart type (e.g. single
@@ -76,7 +76,7 @@ class GameEngineX01(
                 } else {
                     // ── Valid checkout ─────────────────────────────────────
                     val newLegsWon = cs.legsWon + 1
-                    val matchWon = newLegsWon > state.maxLegs / 2
+                    val matchWon = newLegsWon > (state.maxLegs / 2)
                     val completedLegNumber = state.leg
 
                     // Build the winner's final-leg state (before reset).
@@ -126,7 +126,7 @@ class GameEngineX01(
             }
 
             // ── Bust: went below 0, or landed on 1 with doubleOut ─────────
-            newScore < 0 || (newScore == 1 && doubleOut) -> {
+            (newScore < 0) || ((newScore == 1) && doubleOut) -> {
                 val updated = cs.copy(
                     lastScore = 0,
                     dartsThrown = cs.dartsThrown + turn.darts.size,
@@ -170,8 +170,8 @@ class GameEngineX01(
 
     private fun PlayerStateX01.withMilestones(scored: Int) = copy(
         leg180s = if (scored == 180) leg180s + 1 else leg180s,
-        leg140Plus = if (scored in 140..179) leg140Plus + 1 else leg140Plus,
-        leg100Plus = if (scored in 100..139) leg100Plus + 1 else leg100Plus,
+        leg140Plus = if ((scored in 140..179)) leg140Plus + 1 else leg140Plus,
+        leg100Plus = if ((scored in 100..139)) leg100Plus + 1 else leg100Plus,
     )
 
     private fun Turn.lastScoringDart(): DartThrow? = darts.lastOrNull { !it.isMiss() }

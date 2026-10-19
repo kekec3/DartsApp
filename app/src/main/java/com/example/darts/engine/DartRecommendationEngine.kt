@@ -5,14 +5,14 @@ data class DartTarget(
     val score: Int,
     val isDouble: Boolean = false,
     val isTriple: Boolean = false,
-    val angle: Float = 0f
+    val angle: Float = 0f,
 )
 
 data class CheckoutPath(
     val darts: List<DartTarget>,
     val remaining: Int,
     val finished: Boolean,
-    val score: Int
+    val score: Int,
 )
 
 object DartRecommendationEngine {
@@ -25,35 +25,33 @@ object DartRecommendationEngine {
         8 to 80,
         4 to 75,
         10 to 70,
-        2 to 65
+        2 to 65,
     )
 
     private val allTargets: List<DartTarget> = buildList {
-
         add(
             DartTarget(
                 name = "BULL",
                 score = 50,
-                angle = 0f
-            )
+                angle = 0f,
+            ),
         )
 
         add(
             DartTarget(
                 name = "OUTER_BULL",
                 score = 25,
-                angle = 0f
-            )
+                angle = 0f,
+            ),
         )
 
         for (i in 1..20) {
-
             add(
                 DartTarget(
                     name = "S$i",
                     score = i,
-                    angle = getAngleForSector(i)
-                )
+                    angle = getAngleForSector(i),
+                ),
             )
 
             add(
@@ -61,8 +59,8 @@ object DartRecommendationEngine {
                     name = "D$i",
                     score = i * 2,
                     isDouble = true,
-                    angle = getAngleForSector(i)
-                )
+                    angle = getAngleForSector(i),
+                ),
             )
 
             add(
@@ -70,8 +68,8 @@ object DartRecommendationEngine {
                     name = "T$i",
                     score = i * 3,
                     isTriple = true,
-                    angle = getAngleForSector(i)
-                )
+                    angle = getAngleForSector(i),
+                ),
             )
         }
     }
@@ -82,7 +80,6 @@ object DartRecommendationEngine {
      * Returns all possible checkout paths ranked from best to worst.
      */
     fun getCheckoutOptions(remainingScore: Int): List<CheckoutPath> {
-
         if (remainingScore <= 1) {
             return emptyList()
         }
@@ -95,13 +92,13 @@ object DartRecommendationEngine {
                             name = "T20",
                             score = 60,
                             isTriple = true,
-                            angle = getAngleForSector(20)
-                        )
+                            angle = getAngleForSector(20),
+                        ),
                     ),
                     remaining = remainingScore - 60,
                     finished = false,
-                    score = 0
-                )
+                    score = 0,
+                ),
             )
         }
 
@@ -111,13 +108,11 @@ object DartRecommendationEngine {
             remaining = remainingScore,
             dartsLeft = 3,
             path = mutableListOf(),
-            results = results
+            results = results,
         )
 
         return results
-            .map {
-                it.copy(score = evaluate(it))
-            }
+            .map { it.copy(score = evaluate(it)) }
             .sortedByDescending { it.score }
     }
 
@@ -132,18 +127,15 @@ object DartRecommendationEngine {
         remaining: Int,
         dartsLeft: Int,
         path: MutableList<DartTarget>,
-        results: MutableList<CheckoutPath>
+        results: MutableList<CheckoutPath>,
     ) {
-
         if (remaining == 0) {
-
             val checkout = CheckoutPath(
                 darts = path.toList(),
                 remaining = 0,
                 finished = true,
-                score = 0
+                score = 0,
             )
-
             results.add(checkout)
             return
         }
@@ -152,24 +144,17 @@ object DartRecommendationEngine {
         if (dartsLeft == 0) return
 
         for (target in allTargets) {
-
             val newRemaining = remaining - target.score
 
-            if (newRemaining < 0)
-                continue
+            if (newRemaining < 0) continue
 
             /*
              * Checkout must finish on a double.
              * Bull counts as a double-25.
              */
             if (newRemaining == 0) {
-
-                val legalFinish =
-                    target.isDouble ||
-                            target.name == "BULL"
-
-                if (!legalFinish)
-                    continue
+                val legalFinish = target.isDouble || (target.name == "BULL")
+                if (!legalFinish) continue
             }
 
             path.add(target)
@@ -178,7 +163,7 @@ object DartRecommendationEngine {
                 remaining = newRemaining,
                 dartsLeft = dartsLeft - 1,
                 path = path,
-                results = results
+                results = results,
             )
 
             path.removeAt(path.lastIndex)
@@ -191,9 +176,7 @@ object DartRecommendationEngine {
      * Higher score = better recommendation.
      */
     private fun evaluate(path: CheckoutPath): Int {
-
-        if (!path.finished)
-            return 0
+        if (!path.finished) return 0
 
         var score = 0
 
@@ -208,10 +191,7 @@ object DartRecommendationEngine {
             }
 
             lastDart.isDouble -> {
-
-                val doubleNumber =
-                    lastDart.score / 2
-
+                val doubleNumber = lastDart.score / 2
                 score += preferredDoubles[doubleNumber] ?: 20
             }
         }
@@ -223,18 +203,16 @@ object DartRecommendationEngine {
     }
 
     private fun getAngleForSector(sector: Int): Float {
-
         val clockwiseLayoutSectors = listOf(
             20, 1, 18, 4, 13,
             6, 10, 15, 2, 17,
             3, 19, 7, 16, 8,
-            11, 14, 9, 12, 5
+            11, 14, 9, 12, 5,
         )
 
         val index = clockwiseLayoutSectors.indexOf(sector)
 
-        if (index == -1)
-            return -90f
+        if (index == -1) return -90f
 
         return (index * 18f) - 90f
     }

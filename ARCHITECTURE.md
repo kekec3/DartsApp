@@ -20,7 +20,7 @@ classes.
 | Navigation | Navigation-Compose, **type-safe routes** (`@Serializable` data classes) | `ui/navigation/` |
 | Maps | `maps-compose` + Play Services Location | `ui/screens/MapScreen.kt`, `db/hilt/LocationModule.kt` |
 | Camera / vision | CameraX + ML Kit barcode scanning | `ui/screens/score_entry/`, `GameImportScreen` |
-| Speech | Android `SpeechRecognizer` + custom fuzzy parser | `utils/VoiceImputManager.kt`, `utils/CommandParser.kt` |
+| Speech | Android `SpeechRecognizer` + custom fuzzy parser | `utils/VoiceInputManager.kt`, `utils/CommandParser.kt` |
 | P2P sharing | Google Nearby Connections + QR token handshake | `network/NearbyManager.kt` |
 | Serialization | Gson (payloads, turn history), kotlinx.serialization (nav routes) | `dto/`, `db/repositories/DartsExportRepository.kt` |
 | Testing | JUnit4, MockK, kotlinx-coroutines-test | `app/src/test/` |
@@ -190,7 +190,7 @@ read-modify-write inside a single `@Transaction`.
 | File | Role |
 |---|---|
 | `utils/CommandParser.kt` | Voice command parser: control words (undo/submit), miss, bull variants, multiplier prefixes, number words **and a Levenshtein-similarity fuzzy matcher with an "accent dictionary"** so mispronunciations still resolve. 68 unit tests. |
-| `utils/VoiceImputManager.kt` | `VoiceInputManager`: wraps `SpeechRecognizer`, auto-restarts listening, exposes `VoiceUiState`, feeds recognised candidates to `CommandParser`. |
+| `utils/VoiceInputManager.kt` | `VoiceInputManager`: wraps `SpeechRecognizer`, auto-restarts listening, exposes `VoiceUiState`, feeds recognised candidates to `CommandParser`. |
 | `utils/SoundManager.kt` | Singleton `MediaPlayer` wrapper; resolves `raw` resources by name (`an_<score>`, `gsm`, `game_on`) and silently skips missing files. |
 | `utils/CustomShapes.kt` | `DartShape` — a `GenericShape` dart silhouette used in UI. |
 | `network/NearbyManager.kt` | Nearby Connections: advertise under the QR token as endpoint name; the discoverer only connects to the endpoint whose name equals the scanned token, then receives the byte payload. |
@@ -244,7 +244,7 @@ Worth knowing before someone else finds them:
    detects the mode by checking whether all checkout fields are zero.
 9. **`CommandParser` has two known quirks, both covered by named tests**: "outer" is parsed as a miss
    (substring match with "out"), and "100" fuzzy-matches to 10.
-10. **`utils/VoiceImputManager.kt` is misspelled** (the class inside is `VoiceInputManager`).
+10. **`utils/VoiceInputManager.kt` was corrected** (previously misspelled as `VoiceImputManager.kt`).
 11. **`QrCameraScanner` accepts an `onClose` lambda but never uses it** — the scanner overlay has no
     dismiss button, so the only way out without scanning is the system back gesture.
 12. **Nearby sessions are single-shot per service id.** `startDiscovery` stops any previous session

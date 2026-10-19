@@ -8,12 +8,12 @@ import com.example.darts.viewModel.states.PlayerStateCricket
 class GameEngineCricket(
     players: List<PlayerStateCricket>,
     val cutTroath: Boolean = false,
-    val maxLegs: Int = 3
+    val maxLegs: Int = 3,
 ) : GameEngine<PlayerStateCricket>() {
 
     private var state = GameState(
         playerStates = players,
-        maxLegs = maxLegs
+        maxLegs = maxLegs,
     )
 
     override fun processTurn(turn: Turn): GameState<PlayerStateCricket> {
@@ -27,7 +27,7 @@ class GameEngineCricket(
             val number = dart.value
 
             newPlayerStates[curr] = newPlayerStates[curr].copy(
-                dartsThrown = newPlayerStates[curr].dartsThrown + 1
+                dartsThrown = newPlayerStates[curr].dartsThrown + 1,
             )
 
             if (number !in newPlayerStates[curr].numbers) continue
@@ -37,22 +37,22 @@ class GameEngineCricket(
             val newHits = hits + multiplier.mul
 
             val anyOtherPlayerNotClosed = newPlayerStates.indices.any { index ->
-                index != curr && (newPlayerStates[index].numbers[number]?.marks ?: 0) < 3
+                (index != curr) && ((newPlayerStates[index].numbers[number]?.marks ?: 0) < 3)
             }
 
-            if (newHits > 3 && anyOtherPlayerNotClosed) {
+            if ((newHits > 3) && anyOtherPlayerNotClosed) {
                 val overflow = newHits - 3
                 if (cutTroath) {
                     newPlayerStates = newPlayerStates.mapIndexed { index, playerState ->
-                        if (index != curr && (playerState.numbers[number]?.marks ?: 0) < 3) {
-                            playerState.copy(score = playerState.score + overflow * number)
+                        if ((index != curr) && ((playerState.numbers[number]?.marks ?: 0) < 3)) {
+                            playerState.copy(score = playerState.score + (overflow * number))
                         } else {
                             playerState
                         }
                     }.toMutableList()
                 } else {
                     newPlayerStates[curr] = newPlayerStates[curr].copy(
-                        score = newPlayerStates[curr].score + overflow * number
+                        score = newPlayerStates[curr].score + (overflow * number),
                     )
                 }
             }
@@ -60,16 +60,16 @@ class GameEngineCricket(
             newPlayerStates[curr] = newPlayerStates[curr].copy(
                 numbers = newPlayerStates[curr].numbers.toMutableMap().apply {
                     put(number, CricketNumber(newHits.coerceAtMost(3)))
-                }
+                },
             )
         }
 
         val currScore = newPlayerStates[curr].score
         val currHasClosedAll = newPlayerStates[curr].numbers.values.all { it.marks >= 3 }
         val gameFinished = currHasClosedAll && if (cutTroath) {
-            newPlayerStates.all { it.score >= currScore }  // lowest score wins
+            newPlayerStates.all { it.score >= currScore } // lowest score wins
         } else {
-            newPlayerStates.all { it.score <= currScore }  // highest score wins
+            newPlayerStates.all { it.score <= currScore } // highest score wins
         }
 
         if (!gameFinished) {
@@ -81,17 +81,17 @@ class GameEngineCricket(
                 leg = state.leg,
                 currPlayer = (curr + 1) % newPlayerStates.size,
                 legJustCompleted = false,
-                completedLegStats = emptyList()
+                completedLegStats = emptyList(),
             )
             return state
         }
 
         // Leg just finished — increment winner's legs
         newPlayerStates[curr] = newPlayerStates[curr].copy(
-            legsWon = newPlayerStates[curr].legsWon + 1
+            legsWon = newPlayerStates[curr].legsWon + 1,
         )
 
-        val matchWon = newPlayerStates[curr].legsWon > maxLegs / 2
+        val matchWon = newPlayerStates[curr].legsWon > (maxLegs / 2)
 
         // Snapshot stats BEFORE resetting the board
         val completedLegNumber = state.leg
@@ -110,9 +110,9 @@ class GameEngineCricket(
                         18 to CricketNumber(),
                         19 to CricketNumber(),
                         20 to CricketNumber(),
-                        25 to CricketNumber()
+                        25 to CricketNumber(),
                     ),
-                    score = 0
+                    score = 0,
                 )
             }.toMutableList()
         }
@@ -126,7 +126,7 @@ class GameEngineCricket(
             legJustCompleted = true,
             completedLegNumber = completedLegNumber,
             completedLegWinnerIndex = curr,
-            completedLegStats = snapshot
+            completedLegStats = snapshot,
         )
 
         return state
@@ -145,13 +145,13 @@ class GameEngineCricket(
                         18 to CricketNumber(),
                         19 to CricketNumber(),
                         20 to CricketNumber(),
-                        25 to CricketNumber()
+                        25 to CricketNumber(),
                     ),
                     score = 0,
-                    legsWon = 0
+                    legsWon = 0,
                 )
             },
-            maxLegs = maxLegs
+            maxLegs = maxLegs,
         )
     }
 }

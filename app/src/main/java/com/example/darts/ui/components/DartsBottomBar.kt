@@ -6,7 +6,11 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material3.*
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -30,21 +34,24 @@ fun DartsBottomBar(navController: NavHostController) {
 
     NavigationBar(
         containerColor = Color(0xFF121212),
-        tonalElevation = 8.dp
+        tonalElevation = 8.dp,
     ) {
         // --- HOME ITEM ---
         NavigationBarItem(
             selected = currentDestination?.hierarchy?.any { it.hasRoute<HomeRoute>() } == true,
             onClick = {
                 navController.navigate(HomeRoute) {
-                    popUpTo(navController.graph.findStartDestination().id) { inclusive = true; saveState = false }
+                    popUpTo(navController.graph.findStartDestination().id) {
+                        inclusive = true
+                        saveState = false
+                    }
                     launchSingleTop = true
                     restoreState = false
                 }
             },
-            icon = { Icon(Icons.Default.Home, null, modifier = Modifier.size(26.dp)) },
+            icon = { Icon(Icons.Default.Home, contentDescription = null, modifier = Modifier.size(26.dp)) },
             label = { Text("Home", fontSize = 12.sp) },
-            colors = navigationItemColors()
+            colors = navigationItemColors(),
         )
 
         // --- BATTLES ITEM ---
@@ -57,9 +64,9 @@ fun DartsBottomBar(navController: NavHostController) {
                     restoreState = true
                 }
             },
-            icon = { Icon(Icons.Default.PlayArrow, null, modifier = Modifier.size(26.dp)) },
+            icon = { Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(26.dp)) },
             label = { Text("Battles", fontSize = 12.sp) },
-            colors = navigationItemColors()
+            colors = navigationItemColors(),
         )
 
         // --- PLAYERS ITEM ---
@@ -72,9 +79,9 @@ fun DartsBottomBar(navController: NavHostController) {
                     restoreState = true
                 }
             },
-            icon = { Icon(Icons.Default.Person, null, modifier = Modifier.size(26.dp)) },
+            icon = { Icon(Icons.Default.Person, contentDescription = null, modifier = Modifier.size(26.dp)) },
             label = { Text("Players", fontSize = 12.sp) },
-            colors = navigationItemColors()
+            colors = navigationItemColors(),
         )
 
         // --- SHARE ITEM ---
@@ -87,9 +94,9 @@ fun DartsBottomBar(navController: NavHostController) {
                     restoreState = true
                 }
             },
-            icon = { Icon(Icons.Default.Share, null, modifier = Modifier.size(26.dp)) },
+            icon = { Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(26.dp)) },
             label = { Text("Share", fontSize = 12.sp) },
-            colors = navigationItemColors()
+            colors = navigationItemColors(),
         )
     }
 }
@@ -99,5 +106,5 @@ fun navigationItemColors() = NavigationBarItemDefaults.colors(
     selectedIconColor = Color.Green,
     selectedTextColor = Color.Green,
     unselectedIconColor = Color.Gray,
-    indicatorColor = Color.Transparent
+    indicatorColor = Color.Transparent,
 )

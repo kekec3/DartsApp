@@ -6,6 +6,7 @@ import com.example.darts.db.entities.Battle
 import com.example.darts.db.entities.Player
 import com.example.darts.db.repositories.BattleRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -14,14 +15,10 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import javax.inject.Inject
-
-
-
 
 @HiltViewModel
 class BattleViewModel @Inject constructor(
-    private val repository: BattleRepository
+    private val repository: BattleRepository,
 ) : ViewModel() {
 
     private val _battleName = MutableStateFlow("")
@@ -32,18 +29,17 @@ class BattleViewModel @Inject constructor(
     val allBattles: StateFlow<List<Battle>> = repository.getAllBattles().stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
-        initialValue = emptyList()
+        initialValue = emptyList(),
     )
 
     private val _selectedPlayerIds = MutableStateFlow<Set<Int>>(emptySet())
     val selectedPlayerIds = _selectedPlayerIds.asStateFlow()
 
-    // Correct: StateFlow that observes the database Flow
     val availablePlayers: StateFlow<List<Player>> = repository.getAllPlayers()
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000),
-            initialValue = emptyList()
+            initialValue = emptyList(),
         )
 
     fun onNameChange(name: String) {
@@ -52,15 +48,9 @@ class BattleViewModel @Inject constructor(
 
     fun addNewPlayer(username: String, avatar: String) {
         viewModelScope.launch {
-            // 1. Create the object (idPlayer is 0, but Room will replace it)
             val playerToInsert = Player(username = username, avatar = avatar)
-
-            // 2. Insert and get the NEW ID (Cast the Long from Room to your Int)
             val newPlayerId = repository.insertPlayer(playerToInsert)
-
             val newPlayerIntId = newPlayerId.toInt()
-
-            // 3. Toggle selection using the real ID from the database
             togglePlayer(newPlayerIntId)
         }
     }
@@ -71,51 +61,45 @@ class BattleViewModel @Inject constructor(
         }
     }
 
-    // Inside BattleViewModel.kt
-
     fun saveBattle(
         onSuccess: (Int) -> Unit,
-        onDuplicateFound: (Battle) -> Unit
+        onDuplicateFound: (Battle) -> Unit,
     ) {
         viewModelScope.launch {
             val currentSelection = _selectedPlayerIds.value.sorted()
-            var existingBattle: Battle? = null
+            var matchedBattle: Battle? = null
 
             val allBattlesList = repository.getAllBattles().first()
 
-            // Loop through battles to find a match
             for (b in allBattlesList) {
-                // Use .first() to get the list out of the Flow immediately
                 val players = repository.getPlayersOfBattle(b.idBattle)
                     .map { it.idPlayer }
                     .sorted()
 
                 if (players == currentSelection) {
-                    existingBattle = b
+                    matchedBattle = b
                     break
                 }
             }
 
-            if (existingBattle != null) {
-                onDuplicateFound(existingBattle)
+            if (matchedBattle != null) {
+                onDuplicateFound(matchedBattle)
             } else {
                 onSuccess(
                     repository.createBattleWithPlayers(
                         _battleName.value,
-                        _selectedPlayerIds.value.toList()
-                    )
+                        _selectedPlayerIds.value.toList(),
+                    ),
                 )
             }
         }
     }
 
     fun createNewBattle(onSuccess: (Int) -> Unit) {
-        // onSuccess must be invoked inside the coroutine: the id only exists
-        // after the insert completes.
         viewModelScope.launch {
             val battleId = repository.createBattleWithPlayers(
                 _battleName.value,
-                _selectedPlayerIds.value.toList()
+                _selectedPlayerIds.value.toList(),
             )
             onSuccess(battleId)
         }

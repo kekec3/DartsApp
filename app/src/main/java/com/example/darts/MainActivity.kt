@@ -3,7 +3,6 @@ package com.example.darts
 import android.Manifest
 import android.animation.ObjectAnimator
 import android.animation.PropertyValuesHolder
-import android.annotation.SuppressLint
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -19,6 +18,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.annotation.RequiresApi
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
@@ -34,15 +34,15 @@ import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.darts.ui.components.DartsBottomBar
-import com.example.darts.ui.navigation.DartsNavGraph
-import com.example.darts.ui.theme.DartsTheme
-import dagger.hilt.android.AndroidEntryPoint
-import com.example.darts.ui.navigation.HomeRoute
 import com.example.darts.ui.navigation.BattlesRoute
+import com.example.darts.ui.navigation.DartsNavGraph
 import com.example.darts.ui.navigation.GameSharingRoute
+import com.example.darts.ui.navigation.HomeRoute
 import com.example.darts.ui.navigation.PlayersRoute
 import com.example.darts.ui.navigation.StatsRoute
+import com.example.darts.ui.theme.DartsTheme
 import com.example.darts.viewModel.GameImportViewModel
+import dagger.hilt.android.AndroidEntryPoint
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
@@ -50,56 +50,51 @@ class MainActivity : ComponentActivity() {
 
     // Activity Result Launcher to handle the dynamic local-sharing permissions popup
     private val requestPermissionsLauncher = registerForActivityResult(
-        ActivityResultContracts.RequestMultiplePermissions()
+        ActivityResultContracts.RequestMultiplePermissions(),
     ) { permissions ->
         // Filter out exactly which permissions were rejected by the OS
-        val deniedPermissions = permissions.filter { !it.value }.keys
+        val deniedPermissions = permissions.filterValues { !it }.keys
 
         if (deniedPermissions.isNotEmpty()) {
             // Clean up the string so it's easy to read in a Toast
-            val missingNames = deniedPermissions.map { it.substringAfterLast(".") }.joinToString(", ")
+            val missingNames = deniedPermissions.joinToString(", ") { it.substringAfterLast(".") }
 
             Toast.makeText(
                 this,
                 "OS Denied: $missingNames. Please enable them in system Settings!",
-                Toast.LENGTH_LONG
+                Toast.LENGTH_LONG,
             ).show()
         } else {
             Toast.makeText(this, "All local network sharing permissions granted!", Toast.LENGTH_SHORT).show()
         }
     }
 
-    @SuppressLint("RestrictedApi")
     @RequiresApi(Build.VERSION_CODES.O)
     override fun onCreate(savedInstanceState: Bundle?) {
-
+        // Install Android 12+ SplashScreen API wrapper
         val splashScreen = installSplashScreen()
 
         super.onCreate(savedInstanceState)
+
+        // Enable edge-to-edge drawing
         enableEdgeToEdge()
 
+        // Custom Exit Animation: Dartboard Spin & Scale
         splashScreen.setOnExitAnimationListener { splashScreenViewProvider ->
-            val splashView = splashScreenViewProvider.view
-            val iconView = splashScreenViewProvider.iconView
+            val splashView = splashScreenViewProvider.iconView
 
+            val scaleX = PropertyValuesHolder.ofFloat(View.SCALE_X, 1f, 0f)
+            val scaleY = PropertyValuesHolder.ofFloat(View.SCALE_Y, 1f, 0f)
+            val rotation = PropertyValuesHolder.ofFloat(View.ROTATION, 0f, 720f)
             val alpha = PropertyValuesHolder.ofFloat(View.ALPHA, 1f, 0f)
-            val scaleX = PropertyValuesHolder.ofFloat(View.SCALE_X, 1f, 1.25f)
-            val scaleY = PropertyValuesHolder.ofFloat(View.SCALE_Y, 1f, 1.25f)
 
-            ObjectAnimator.ofPropertyValuesHolder(iconView, alpha, scaleX, scaleY).apply {
+            ObjectAnimator.ofPropertyValuesHolder(splashView, scaleX, scaleY, rotation, alpha).apply {
                 interpolator = DecelerateInterpolator()
-                duration = 400L
+                duration = 600L
                 doOnEnd { splashScreenViewProvider.remove() }
                 start()
             }
-
-            // Fade background out smoothly
-            splashView.animate()
-                .alpha(0f)
-                .setDuration(400L)
-                .start()
         }
-
 
         // Handle incoming intent data for Cold Starts (.darts files)
         handleIncomingIntent(intent)
@@ -113,30 +108,31 @@ class MainActivity : ComponentActivity() {
                 val navBackStackEntry by navController.currentBackStackEntryAsState()
                 val currentDestination = navBackStackEntry?.destination
 
-                val showBottomBar = currentDestination?.hasRoute<HomeRoute>() == true ||
-                        currentDestination?.hasRoute<BattlesRoute>() == true ||
-                        currentDestination?.hasRoute<PlayersRoute>() == true ||
-                        currentDestination?.hasRoute<StatsRoute>() == true ||
-                        currentDestination?.hasRoute<GameSharingRoute>() == true
+                val showBottomBar = (currentDestination?.hasRoute<HomeRoute>() == true) ||
+                    (currentDestination?.hasRoute<BattlesRoute>() == true) ||
+                    (currentDestination?.hasRoute<PlayersRoute>() == true) ||
+                    (currentDestination?.hasRoute<StatsRoute>() == true) ||
+                    (currentDestination?.hasRoute<GameSharingRoute>() == true)
 
                 Scaffold(
                     modifier = Modifier.fillMaxSize(),
+                    contentWindowInsets = WindowInsets(0, 0, 0, 0),
                     bottomBar = {
                         if (showBottomBar) {
                             DartsBottomBar(navController)
                         }
-                    }
+                    },
                 ) { innerPadding ->
                     Surface(
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(if (showBottomBar) innerPadding else PaddingValues(0.dp)),
-                        color = MaterialTheme.colorScheme.background
+                        color = MaterialTheme.colorScheme.background,
                     ) {
                         // Pass the activity-scoped ViewModel down into the Navigation Graph
                         DartsNavGraph(
                             navController = navController,
-                            importViewModel = importViewModel
+                            importViewModel = importViewModel,
                         )
                     }
                 }
@@ -156,7 +152,7 @@ class MainActivity : ComponentActivity() {
         val action = intent.action
         val data: Uri? = intent.data
 
-        if (Intent.ACTION_VIEW == action && data != null) {
+        if ((Intent.ACTION_VIEW == action) && (data != null)) {
             // Stage the raw file directly. The NavGraph will observe this change and redirect.
             importViewModel.processIncomingFileUri(applicationContext, data)
         }
