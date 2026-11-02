@@ -33,6 +33,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+import kotlin.time.Duration.Companion.milliseconds
 
 @HiltViewModel
 class GameViewModelX01 @Inject constructor(
@@ -98,7 +99,7 @@ class GameViewModelX01 @Inject constructor(
             )
 
             if (settingsRepository.isSoundEffects()) {
-                delay(600)
+                delay(600.milliseconds)
                 soundManager.playGameOn()
             }
         }
@@ -167,14 +168,20 @@ class GameViewModelX01 @Inject constructor(
     }
 
     override fun commitTurn() {
-        if (currentDarts.isEmpty() || _displayState.value.isFinished) return
+        if (_displayState.value.isFinished) return
 
         val preTurnState = engine.getState()
         val turnScore    = currentDarts.sumOf { it.score() }
         val remaining    = preTurnState.playerStates[preTurnState.currPlayer].score - turnScore
         val isBust       = remaining < 0 || (remaining == 1 && engine.doubleOut)
 
-        val newState = engine.submitTurn(Turn(currentDarts.toList()))
+        val paddedDarts = currentDarts.toMutableList().apply {
+            while (size < 3) {
+                add(DartThrow(0, com.example.darts.engine.Multiplier.SINGLE))
+            }
+        }
+
+        val newState = engine.submitTurn(Turn(paddedDarts))
 
         _turnHistory.value = engine.turnHistory.mapIndexed { index, t ->
             TurnSummary(
@@ -193,7 +200,6 @@ class GameViewModelX01 @Inject constructor(
             persistLegStats(newState)
         }
 
-        // FIX: Synchronously evaluate the repository state right before audio trigger
         if (settingsRepository.isSoundEffects()) {
             when {
                 newState.isFinished -> soundManager.playGameShot()

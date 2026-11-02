@@ -149,6 +149,7 @@ class GameEngineCricket(
                     ),
                     score = 0,
                     legsWon = 0,
+                    dartsThrown = 0
                 )
             },
             maxLegs = maxLegs,

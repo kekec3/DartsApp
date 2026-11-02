@@ -481,7 +481,7 @@ private fun DartSlotsBarNew(
                 } else {
                     Button(
                         onClick  = onSubmit,
-                        enabled  = turn.dartsEnteredCount > 0,
+                        enabled  = true,
                         shape    = RoundedCornerShape(25.dp),
                         modifier = Modifier
                             .height(54.dp)

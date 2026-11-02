@@ -32,6 +32,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+import kotlin.time.Duration.Companion.milliseconds
 
 @HiltViewModel
 class GameViewModelCricket @Inject constructor(
@@ -136,7 +137,7 @@ class GameViewModelCricket @Inject constructor(
         if (currentDarts.size == 3) {
             // Small delay so the 3rd dart's mark preview renders before the turn commits
             viewModelScope.launch {
-                delay(300)
+                delay(300.milliseconds)
                 commitTurn()
             }
         }
@@ -149,15 +150,23 @@ class GameViewModelCricket @Inject constructor(
             for (dart in turn.darts.dropLast(1)) {
                 currentDarts.add(dart)
             }
-            _turnHistory.value = _turnHistory.value.dropLast(1)
+            if (_turnHistory.value.isNotEmpty()) {
+                _turnHistory.value = _turnHistory.value.dropLast(1)
+            }
         }
         refresh()
     }
 
     override fun commitTurn() {
-        if (currentDarts.isEmpty() || _displayState.value.isFinished) return
+        if (_displayState.value.isFinished) return
 
-        val newState = engine.submitTurn(Turn(currentDarts.toList())) // ← no padding
+        val paddedDarts = currentDarts.toMutableList().apply {
+            while (size < 3) {
+                add(DartThrow(0, com.example.darts.engine.Multiplier.SINGLE))
+            }
+        }
+
+        val newState = engine.submitTurn(Turn(paddedDarts))
         currentDarts.clear()
         refresh()
 
@@ -224,7 +233,7 @@ class GameViewModelCricket @Inject constructor(
         return PlayerDisplayState(
             id = ps.player.idPlayer.toString(),
             name = ps.player.username,
-            primaryScore = ps.score.toString(), // Main score populated here
+            primaryScore = ps.score.toString(),
             legsWon = ps.legsWon,
             stats = listOf(
                 StatRow("MPR (Marks/Round)", mpr),
@@ -257,17 +266,7 @@ class GameViewModelCricket @Inject constructor(
                     scores100Plus = 0,
                 )
             }
-            val savedRows = statRepository.saveLegStats(rows)
-
-            val matchWinnerId = if (newState.isFinished)
-                newState.playerStates.maxByOrNull { it.legsWon }?.player?.idPlayer
-            else null
-
-            statRepository.updateCareerStats(
-                legStats      = savedRows,
-                isMatchEnd    = newState.isFinished,
-                matchWinnerId = matchWinnerId,
-            )
+            statRepository.saveLegStats(rows)
 
             if (newState.isFinished) {
                 val jsonHistory = Gson().toJson(_turnHistory.value)

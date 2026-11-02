@@ -20,7 +20,19 @@ class GameEngineX01(
 
     override fun resetGame() {
         state = GameState(
-            playerStates = state.playerStates.map { it.copy(score = target, legsWon = 0) },
+            playerStates = state.playerStates.map { it.copy(
+                score = target,
+                legsWon = 0,
+                dartsThrown = 0,
+                leg180s = 0,
+                leg140Plus = 0,
+                leg100Plus = 0,
+                legDartsThrown = 0,
+                legTotalScored = 0,
+                legCheckoutsHit = 0,
+                legHighestCheckout = 0,
+                legCheckoutAttempts = 0
+                ) },
             maxLegs = maxLegs,
         )
     }

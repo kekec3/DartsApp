@@ -1,5 +1,8 @@
 *.iml
 .gradle
+gradle/*
+gradle
+gradle/wrapper
 /local.properties
 /.idea/caches
 /.idea/libraries
@@ -16,3 +19,4 @@
 .externalNativeBuild
 .cxx
 local.properties
+.artifacts
