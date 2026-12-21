@@ -1,13 +1,15 @@
 package com.example.darts.engine
 
+/** Cricket rules; with [boardNumbers] = [TACTICS_NUMBERS] this plays Tactics. */
 class GameEngineCricket(
     players: List<PlayerStateCricket>,
     val cutThroat: Boolean = false,
     val targetLegs: Int = 3,
+    val boardNumbers: List<Int> = CRICKET_NUMBERS,
 ) : GameEngine<PlayerStateCricket>() {
 
     private var state = GameState(
-        playerStates = players,
+        playerStates = players.map { it.copy(numbers = emptyCricketBoard(boardNumbers)) },
         legTarget = targetLegs,
     )
 
@@ -137,7 +139,7 @@ class GameEngineCricket(
     }
 
     private fun PlayerStateCricket.resetForNewLeg() = copy(
-        numbers = emptyCricketBoard(),
+        numbers = emptyCricketBoard(boardNumbers),
         score = 0,
         legDartsThrown = 0,
         legMarks = 0,

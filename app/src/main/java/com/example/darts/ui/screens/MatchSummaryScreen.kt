@@ -213,7 +213,7 @@ private fun MatchPlayerCard(
             )
 
             when (mode) {
-                GameMode.CRICKET -> Row(
+                GameMode.CRICKET, GameMode.TACTICS -> Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceAround
                 ) {

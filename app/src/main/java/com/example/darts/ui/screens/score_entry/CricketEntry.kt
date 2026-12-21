@@ -32,8 +32,8 @@ private val BtnSurface  = Color(0xFF252B26)
 private val BtnText     = Color(0xFFEEF2EE)
 private val StrikeColor = Color(0xFF888888)
 
-/** Top-to-bottom order of the cricket numbers on the entry grid. */
-private val ROW_ORDER = listOf(20, 19, 18, 17, 16, 15, DartThrow.BULL)
+/** Boards with more numbers than this (Tactics) use the compact layout. */
+private const val COMPACT_ROW_THRESHOLD = 8
 
 @Composable
 fun CricketEntry(
@@ -48,33 +48,56 @@ fun CricketEntry(
     // Board as it will look once the darts of the visit in progress are committed.
     val previewPlayerStates = remember(cricketState) { cricketState.withPendingMarks() }
 
+    // Rows top to bottom: highest number first, bull last (Cricket 20–15, Tactics 20–10).
+    val boardNumbers = cricketState.playerStates.firstOrNull()?.numbers?.keys.orEmpty()
+    val rowOrder = remember(boardNumbers) {
+        boardNumbers.filter { it != DartThrow.BULL }.sortedDescending() +
+            boardNumbers.filter { it == DartThrow.BULL }
+    }
+
     fun addAndReset(dart: DartThrow) {
         onDartAdded(dart)
         multiplier = Multiplier.SINGLE
     }
 
+    // Tactics has 12 rows: free up height by dropping the progress dots (the dart slots bar
+    // already shows them) and putting MISS / UNDO next to the multiplier selector.
+    val compact = rowOrder.size > COMPACT_ROW_THRESHOLD
+
     Column(
         modifier = modifier
             .fillMaxSize()
             .padding(horizontal = 8.dp, vertical = 4.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp)
+        verticalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 4.dp)
     ) {
-        DartProgressDots(dartsEntered = dartsEntered)
+        if (!compact) DartProgressDots(dartsEntered = dartsEntered)
 
-        MultiplierSelector(
-            selected = multiplier,
-            onSelect = { multiplier = it },
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(40.dp)
-        )
+                .height(40.dp),
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            MultiplierSelector(
+                selected = multiplier,
+                onSelect = { multiplier = it },
+                modifier = Modifier
+                    .weight(3f)
+                    .fillMaxHeight()
+            )
+            if (compact) {
+                MissButton(onClick = { addAndReset(DartThrow.MISS) }, modifier = Modifier.weight(0.8f).fillMaxHeight())
+                UndoButton(onClick = onUndo, modifier = Modifier.weight(0.8f).fillMaxHeight())
+            }
+        }
 
-        ROW_ORDER.forEach { num ->
+        rowOrder.forEach { num ->
             CricketRow(
                 number = num,
                 multiplier = multiplier,
                 players = previewPlayerStates,
                 currentPlayerIndex = cricketState.currentPlayerIndex,
+                compact = compact,
                 onNumberClick = { n, m ->
                     // There is no triple bull; the most a bull dart can be is a double.
                     val safeMultiplier = if (n == DartThrow.BULL && m == Multiplier.TRIPLE) Multiplier.DOUBLE else m
@@ -86,60 +109,64 @@ fun CricketEntry(
             )
         }
 
-        // Bottom row: MISS + UNDO
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f),
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            // MISS
-            Box(
+        if (!compact) {
+            Row(
                 modifier = Modifier
-                    .weight(1.5f)
-                    .fillMaxHeight()
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(BtnSurface)
-                    .clickable { addAndReset(DartThrow.MISS) },
-                contentAlignment = Alignment.Center
+                    .fillMaxWidth()
+                    .weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        text = "0",
-                        color = BtnText,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold,
-                        lineHeight = 16.sp
-                    )
-                    Text(
-                        text = "MISS",
-                        color = TextSecondary,
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        lineHeight = 9.sp
-                    )
-                }
-            }
-
-            // UNDO
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(BtnSurface)
-                    .clickable { onUndo() },
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.Undo,
-                    contentDescription = "Undo",
-                    tint = BtnText,
-                    modifier = Modifier.size(22.dp)
-                )
+                MissButton(onClick = { addAndReset(DartThrow.MISS) }, modifier = Modifier.weight(1.5f).fillMaxHeight())
+                UndoButton(onClick = onUndo, modifier = Modifier.weight(1f).fillMaxHeight())
             }
         }
+    }
+}
+
+@Composable
+private fun MissButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(BtnSurface)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+                text = "0",
+                color = BtnText,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold,
+                lineHeight = 16.sp
+            )
+            Text(
+                text = "MISS",
+                color = TextSecondary,
+                fontSize = 9.sp,
+                fontWeight = FontWeight.SemiBold,
+                lineHeight = 9.sp
+            )
+        }
+    }
+}
+
+@Composable
+private fun UndoButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(BtnSurface)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = Icons.AutoMirrored.Filled.Undo,
+            contentDescription = "Undo",
+            tint = BtnText,
+            modifier = Modifier.size(22.dp)
+        )
     }
 }
 
@@ -149,6 +176,7 @@ private fun CricketRow(
     multiplier: Multiplier,
     players: List<PlayerStateCricket>,
     currentPlayerIndex: Int,
+    compact: Boolean,
     onNumberClick: (Int, Multiplier) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -168,7 +196,8 @@ private fun CricketRow(
                 val isCurrent = index == currentPlayerIndex
                 CricketMarkCanvas(
                     marks = player.numbers[number]?.marks ?: 0,
-                    color = if (isCurrent) LimePrimary else TextSecondary
+                    color = if (isCurrent) LimePrimary else TextSecondary,
+                    modifier = Modifier.size(if (compact) 18.dp else 24.dp)
                 )
             }
         }
@@ -188,7 +217,7 @@ private fun CricketRow(
             Text(
                 text = if (number == DartThrow.BULL) "BULL" else number.toString(),
                 color = txtColor,
-                fontSize = 20.sp,
+                fontSize = if (compact) 16.sp else 20.sp,
                 fontWeight = FontWeight.Bold
             )
             if (isClosedByAll) {
@@ -209,7 +238,8 @@ private fun CricketRow(
                 val isCurrent   = actualIndex == currentPlayerIndex
                 CricketMarkCanvas(
                     marks = player.numbers[number]?.marks ?: 0,
-                    color = if (isCurrent) LimePrimary else TextSecondary
+                    color = if (isCurrent) LimePrimary else TextSecondary,
+                    modifier = Modifier.size(if (compact) 18.dp else 24.dp)
                 )
             }
         }

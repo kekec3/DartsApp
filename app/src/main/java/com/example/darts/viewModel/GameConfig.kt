@@ -35,8 +35,10 @@ data class X01Config(
     override val startingPlayerId: Int = StartingPlayer.RANDOM,
 ) : GameConfig
 
+/** Cricket or, with [tactics], Tactics. */
 data class CricketConfig(
     val cutThroat: Boolean = false,
+    val tactics: Boolean = false,
     override val startingPlayerId: Int = StartingPlayer.RANDOM,
 ) : GameConfig
 

@@ -6,9 +6,14 @@ data class CricketNumber(
     val marks: Int = 0
 )
 
-val CRICKET_NUMBERS: List<Int> = listOf(15, 16, 17, 18, 19, 20, DartThrow.BULL)
+/** Numbers played in Cricket (25 = bull). */
+val CRICKET_NUMBERS: List<Int> = (15..20).toList() + DartThrow.BULL
 
-fun emptyCricketBoard(): Map<Int, CricketNumber> = CRICKET_NUMBERS.associateWith { CricketNumber() }
+/** Numbers played in Tactics: Cricket extended down to 10. */
+val TACTICS_NUMBERS: List<Int> = (10..20).toList() + DartThrow.BULL
+
+fun emptyCricketBoard(numbers: List<Int> = CRICKET_NUMBERS): Map<Int, CricketNumber> =
+    numbers.associateWith { CricketNumber() }
 
 data class PlayerStateCricket(
     override val player: Player,

@@ -179,7 +179,7 @@ fun SettingsScreen(
                     SettingsSwitchRow("Master In", masterIn) { viewModel.setMasterIn(it) }
                     SettingsDivider()
                 }
-                GameMode.CRICKET -> {
+                GameMode.CRICKET, GameMode.TACTICS -> {
                     SettingsSwitchRow("Cut-Throat", cutThroat) { viewModel.setCutThroat(it) }
                     SettingsDivider()
                 }

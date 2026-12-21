@@ -204,7 +204,11 @@ fun DartsNavGraph(
                 viewModel = hiltViewModel<GameViewModelCricket>(),
                 gameId = args.gameId,
                 targetLegs = args.targetLegs,
-                config = CricketConfig(cutThroat = args.cutThroat, startingPlayerId = args.startingPlayerId),
+                config = CricketConfig(
+                    cutThroat = args.cutThroat,
+                    tactics = args.tactics,
+                    startingPlayerId = args.startingPlayerId,
+                ),
             )
         }
 
@@ -335,11 +339,12 @@ private fun gameRoute(
         masterIn = masterIn,
         startingPlayerId = startingPlayerId,
     )
-    GameMode.CRICKET -> CricketGameRoute(
+    GameMode.CRICKET, GameMode.TACTICS -> CricketGameRoute(
         gameId = gameId,
         targetLegs = legs,
         cutThroat = cutThroat,
         startingPlayerId = startingPlayerId,
+        tactics = mode == GameMode.TACTICS,
     )
     GameMode.HALVE_IT -> HalveItGameRoute(
         gameId = gameId,

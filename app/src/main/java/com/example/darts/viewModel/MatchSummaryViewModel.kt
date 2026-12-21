@@ -55,7 +55,7 @@ class MatchSummaryViewModel @Inject constructor(
                 val average = when (mode) {
                     GameMode.X01 -> if (darts > 0) scored.toFloat() / darts * 3 else 0f
                     // Cricket legs store MPR in `average`; weight each leg by its darts.
-                    GameMode.CRICKET ->
+                    GameMode.CRICKET, GameMode.TACTICS ->
                         if (darts > 0) stats.sumOf { it.average.toDouble() * it.dartsThrown }.toFloat() / darts else 0f
                     GameMode.HALVE_IT -> 0f
                 }

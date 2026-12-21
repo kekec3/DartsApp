@@ -126,12 +126,16 @@ fun QuickPlaySettingsScreen(
                         colors = ButtonDefaults.buttonColors(
                             containerColor = if (isSelected) LimePrimary else BlackSurface,
                             contentColor = if (isSelected) Color.Black else Color.White
-                        )
+                        ),
+                        // Four modes share the row; the default 24dp padding would clip the names.
+                        contentPadding = PaddingValues(horizontal = 4.dp)
                     ) {
                         Text(
                             text = mode.displayName,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 14.sp
+                            fontSize = 13.sp,
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
                 }

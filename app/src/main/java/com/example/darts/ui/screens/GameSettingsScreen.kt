@@ -245,7 +245,7 @@ fun GameSettingsScreen(
                             }
                             SettingsDivider(RowPadding)
                         }
-                        GameMode.CRICKET -> {
+                        GameMode.CRICKET, GameMode.TACTICS -> {
                             SettingsSwitchRow("Cut-Throat", config.cutThroat, RowPadding) {
                                 viewModel.updateSettings(config.copy(cutThroat = it))
                             }

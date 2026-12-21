@@ -9,6 +9,7 @@ import com.example.darts.db.repositories.MomentRepository
 import com.example.darts.db.repositories.StatRepository
 import com.example.darts.di.ApplicationScope
 import com.example.darts.engine.CRICKET_NUMBERS
+import com.example.darts.engine.TACTICS_NUMBERS
 import com.example.darts.engine.DartThrow
 import com.example.darts.engine.GameEngineCricket
 import com.example.darts.engine.GameState
@@ -57,6 +58,7 @@ class GameViewModelCricket @Inject constructor(
         return GameEngineCricket(
             players = players.map { PlayerStateCricket(it) },
             cutThroat = cfg.cutThroat,
+            boardNumbers = if (cfg.tactics) TACTICS_NUMBERS else CRICKET_NUMBERS,
             targetLegs = targetLegs,
         )
     }
@@ -102,7 +104,7 @@ class GameViewModelCricket @Inject constructor(
         after: GameState<PlayerStateCricket>,
     ): TurnSummary = super.summarizeTurn(turnNumber, before, turn, after).copy(
         // Marks hit on cricket numbers; misses and other numbers count nothing.
-        turnScore = turn.darts.filter { it.value in CRICKET_NUMBERS }.sumOf { it.multiplier.mul },
+        turnScore = turn.darts.filter { it.value in engine.boardNumbers }.sumOf { it.multiplier.mul },
     )
 
     override fun onRefreshed(state: GameState<PlayerStateCricket>) {

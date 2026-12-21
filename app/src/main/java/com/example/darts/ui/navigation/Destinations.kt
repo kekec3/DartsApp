@@ -33,7 +33,9 @@ data class CricketGameRoute(
     val gameId: Int,
     val targetLegs: Int,
     val cutThroat: Boolean = false,
-    val startingPlayerId: Int = -1
+    val startingPlayerId: Int = -1,
+    /** Play Tactics (10–20 + bull) instead of Cricket (15–20 + bull). */
+    val tactics: Boolean = false,
 ) : GameRoute
 
 @Serializable
