@@ -1,30 +1,47 @@
 package com.example.darts.ui.screens
 
-import android.annotation.SuppressLint
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext // 👈 DODOAT IMPORT
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.darts.db.entities.Game
+import com.example.darts.ui.theme.AccentGreen
+import com.example.darts.utils.formatStoredDate
 import com.google.android.gms.maps.CameraUpdateFactory
-import com.google.android.gms.maps.MapsInitializer // 👈 DODAT IMPORT
+import com.google.android.gms.maps.MapsInitializer
 import com.google.android.gms.maps.model.BitmapDescriptorFactory
 import com.google.android.gms.maps.model.CameraPosition
 import com.google.android.gms.maps.model.LatLng
 import com.google.android.gms.maps.model.MapStyleOptions
-import com.google.maps.android.compose.*
+import com.google.maps.android.compose.GoogleMap
+import com.google.maps.android.compose.MapProperties
+import com.google.maps.android.compose.MapUiSettings
+import com.google.maps.android.compose.Marker
+import com.google.maps.android.compose.rememberCameraPositionState
+import com.google.maps.android.compose.rememberUpdatedMarkerState
 import kotlin.math.abs
 
-// ── Lista dostupnih boja za markere ──────────────────────────────────────────
+// ── Marker colours, one per battle ───────────────────────────────────────────
 private val markerHues = listOf(
     BitmapDescriptorFactory.HUE_RED,
     BitmapDescriptorFactory.HUE_BLUE,
@@ -38,13 +55,18 @@ private val markerHues = listOf(
     BitmapDescriptorFactory.HUE_MAGENTA
 )
 
-private fun getHueForBattle(battleId: Int?): Float {
-    if (battleId == null) return BitmapDescriptorFactory.HUE_GREEN
-    val safeIndex = abs(battleId) % markerHues.size
-    return markerHues[safeIndex]
+private fun getHueForBattle(battleId: Int): Float = markerHues[abs(battleId) % markerHues.size]
+
+/** Parses the stored "lat,lng" location; null when malformed or the 0,0 placeholder. */
+private fun Game.toLatLngOrNull(): LatLng? {
+    val parts = location.split(",")
+    if (parts.size != 2) return null
+    val lat = parts[0].trim().toDoubleOrNull() ?: return null
+    val lng = parts[1].trim().toDoubleOrNull() ?: return null
+    if (lat == 0.0 && lng == 0.0) return null
+    return LatLng(lat, lng)
 }
 
-@SuppressLint("UnrememberedMutableState")
 @Composable
 fun MapScreen(
     games: List<Game>,
@@ -52,27 +74,10 @@ fun MapScreen(
 ) {
     val context = LocalContext.current
 
-    // 0. Eksplicitna inicijalizacija Maps SDK-a kako CameraUpdateFactory ne bi bio null
-    LaunchedEffect(Unit) {
-        MapsInitializer.initialize(context)
-    }
-
-    // 1. Bezbedno konvertovanje lokacija
     val gamePoints = remember(games) {
-        games.mapNotNull { game ->
-            val rawLocation = game.location ?: return@mapNotNull null
-            val parts = rawLocation.split(",")
-            if (parts.size == 2) {
-                val lat = parts[0].trim().toDoubleOrNull()
-                val lng = parts[1].trim().toDoubleOrNull()
-                if (lat != null && lng != null && (lat != 0.0 || lng != 0.0)) {
-                    LatLng(lat, lng) to game
-                } else null
-            } else null
-        }
+        games.mapNotNull { game -> game.toLatLngOrNull()?.let { it to game } }
     }
 
-    // 2. Pamti izabranu igru
     var selectedGame by remember { mutableStateOf<Game?>(null) }
 
     LaunchedEffect(gamePoints) {
@@ -81,15 +86,15 @@ fun MapScreen(
         }
     }
 
-    // 3. Početna pozicija kamere
+    // Initial camera position until the games are loaded.
     val cameraPositionState = rememberCameraPositionState {
         position = CameraPosition.fromLatLngZoom(LatLng(44.8061, 20.4761), 12f)
     }
 
-    // Animira kameru na prvu igru čim se podaci učitaju
+    // Move the camera to the first game as soon as the data is loaded.
     LaunchedEffect(gamePoints) {
         if (gamePoints.isNotEmpty()) {
-            // Osiguravamo inicijalizaciju pre poziva CameraUpdateFactory
+            // The map may not be loaded yet; CameraUpdateFactory needs the SDK initialised.
             MapsInitializer.initialize(context)
             cameraPositionState.animate(
                 CameraUpdateFactory.newLatLngZoom(gamePoints.first().first, 12f)
@@ -111,39 +116,17 @@ fun MapScreen(
             onMapClick = { selectedGame = null }
         ) {
             gamePoints.forEach { (point, game) ->
-                val markerColor = getHueForBattle(game.idBattle)
-
-                Marker(
-                    state = MarkerState(position = point),
-                    title = "Game #${game.idGame}",
-                    icon = BitmapDescriptorFactory.defaultMarker(markerColor),
-                    onClick = {
-                        selectedGame = game
-                        false
-                    }
-                )
-            }
-        }
-
-        // Top Search Bar (Floating)
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            contentAlignment = Alignment.TopEnd
-        ) {
-            Surface(
-                onClick = { /* Open Search */ },
-                color = Color(0xFF1E1E1E),
-                shape = RoundedCornerShape(8.dp),
-                modifier = Modifier.size(48.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Search,
-                    contentDescription = "Search",
-                    tint = Color.White,
-                    modifier = Modifier.padding(12.dp)
-                )
+                key(game.idGame) {
+                    Marker(
+                        state = rememberUpdatedMarkerState(position = point),
+                        title = "Game #${game.idGame}",
+                        icon = BitmapDescriptorFactory.defaultMarker(getHueForBattle(game.idBattle)),
+                        onClick = {
+                            selectedGame = game
+                            false
+                        }
+                    )
+                }
             }
         }
 
@@ -170,13 +153,13 @@ fun MapScreen(
                             color = Color.White
                         )
                         Text(
-                            text = game.date,
+                            text = formatStoredDate(game.date),
                             color = Color.Gray,
                             fontSize = 12.sp
                         )
                         Text(
                             text = "Coords: ${game.location}",
-                            color = Color(0xFF76B947),
+                            color = AccentGreen,
                             fontSize = 14.sp
                         )
                     }
@@ -192,7 +175,7 @@ fun MapScreen(
     }
 }
 
-const val DARK_MAP_JSON = """
+private const val DARK_MAP_JSON = """
 [
   { "elementType": "geometry", "stylers": [{ "color": "#242f3e" }] },
   { "elementType": "labels.text.stroke", "stylers": [{ "color": "#242f3e" }] },

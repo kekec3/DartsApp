@@ -1,40 +1,67 @@
 package com.example.darts.ui.screens
 
-import android.graphics.Bitmap
+import android.content.ActivityNotFoundException
 import android.os.Build
 import android.widget.Toast
-import androidx.annotation.RequiresApi
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.FileDownload
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.darts.db.entities.Player
+import com.example.darts.ui.components.QrCodeImage
+import com.example.darts.ui.theme.AccentGreen
 import com.example.darts.viewModel.GameSharingViewModel
 import com.example.darts.viewModel.ShareUiEvent
 import com.example.darts.viewModel.ShareUiState
-import com.google.zxing.BarcodeFormat
-import com.google.zxing.EncodeHintType
-import com.google.zxing.qrcode.QRCodeWriter
-import java.util.Hashtable
 
-@RequiresApi(Build.VERSION_CODES.Q)
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GameSharingScreen(
@@ -55,14 +82,27 @@ fun GameSharingScreen(
         viewModel.uiEvents.collect { event ->
             when (event) {
                 is ShareUiEvent.ShowToast -> Toast.makeText(context, event.message, Toast.LENGTH_LONG).show()
-                is ShareUiEvent.LaunchSystemIntent -> context.startActivity(event.intent)
+                is ShareUiEvent.LaunchSystemIntent -> try {
+                    context.startActivity(event.intent)
+                } catch (e: ActivityNotFoundException) {
+                    Toast.makeText(context, "No app available to share with", Toast.LENGTH_LONG).show()
+                }
             }
+        }
+    }
+
+    LaunchedEffect(uiState) {
+        (uiState as? ShareUiState.Error)?.let { error ->
+            Toast.makeText(context, error.message, Toast.LENGTH_LONG).show()
+            viewModel.dismissError()
         }
     }
 
     DisposableEffect(Unit) {
         onDispose { viewModel.stopNearbySharing() }
     }
+
+    val canShare = selectedPlayer != null && uiState !is ShareUiState.Loading
 
     Column(modifier = modifier.fillMaxSize().background(Color.Black)) {
         TopAppBar(
@@ -73,7 +113,7 @@ fun GameSharingScreen(
             },
             navigationIcon = {
                 IconButton(onClick = onBack) {
-                    Icon(Icons.Default.KeyboardArrowLeft, contentDescription = "Back", tint = Color.White)
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Back", tint = Color.White)
                 }
             },
             colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Black)
@@ -120,10 +160,10 @@ fun GameSharingScreen(
                         Text(player.username, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                         Spacer(Modifier.height(12.dp))
                         if (screenState.isGeneratingQr) {
-                            CircularProgressIndicator(color = Color(0xFF76B947))
+                            CircularProgressIndicator(color = AccentGreen)
                         } else {
                             screenState.qrPayload?.let { token ->
-                                QRGeneratorContainer(textToEncode = token)
+                                QrCodeImage(textToEncode = token)
                             }
                         }
                     }
@@ -135,13 +175,13 @@ fun GameSharingScreen(
             Spacer(Modifier.height(12.dp))
 
             Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                ShareOptionItem("WA File", Icons.Default.Share, Color(0xFF075E54)) {
+                ShareOptionItem("WA File", Icons.Default.Share, Color(0xFF075E54), enabled = canShare) {
                     selectedPlayer?.let { viewModel.shareViaApplicationFile(context, it, "com.whatsapp") }
                 }
-                ShareOptionItem("Gmail", Icons.Default.Email, Color(0xFFEA4335)) {
+                ShareOptionItem("Gmail", Icons.Default.Email, Color(0xFFEA4335), enabled = canShare) {
                     selectedPlayer?.let { viewModel.shareViaApplicationFile(context, it, "com.google.android.gm") }
                 }
-                ShareOptionItem("More", Icons.Default.MoreVert, Color.Gray) {
+                ShareOptionItem("More", Icons.Default.MoreVert, Color.Gray, enabled = canShare) {
                     selectedPlayer?.let { viewModel.shareViaApplicationFile(context, it, null) }
                 }
             }
@@ -159,52 +199,50 @@ fun GameSharingScreen(
                 Icon(
                     imageVector = Icons.Default.FileDownload,
                     contentDescription = null,
-                    tint = Color(0xFF76B947)
+                    tint = AccentGreen
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text("IMPORT DATA", color = Color.White, fontWeight = FontWeight.Bold)
             }
 
-            Spacer(Modifier.height(12.dp))
+            // Writing to the public Downloads collection needs MediaStore.Downloads (API 29+).
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                Spacer(Modifier.height(12.dp))
 
-            Button(
-                onClick = { selectedPlayer?.let { viewModel.exportToPublicDownloads(context, it) } },
-                enabled = selectedPlayer != null && uiState !is ShareUiState.Loading,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(56.dp),
-                colors = ButtonDefaults.buttonColors(Color(0xFF76B947)),
-                shape = RoundedCornerShape(12.dp)
-            ) {
-                Text("EXPORT TO DOWNLOADS", color = Color.Black, fontWeight = FontWeight.Bold)
+                Button(
+                    onClick = { selectedPlayer?.let { viewModel.exportToPublicDownloads(context, it) } },
+                    enabled = canShare,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(56.dp),
+                    colors = ButtonDefaults.buttonColors(AccentGreen),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Text("EXPORT TO DOWNLOADS", color = Color.Black, fontWeight = FontWeight.Bold)
+                }
             }
         }
     }
 }
 
 @Composable
-fun ShareOptionItem(label: String, icon: ImageVector, bgColor: Color, onClick: () -> Unit) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clickable { onClick() }) {
+fun ShareOptionItem(
+    label: String,
+    icon: ImageVector,
+    bgColor: Color,
+    enabled: Boolean = true,
+    onClick: () -> Unit
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier
+            .alpha(if (enabled) 1f else 0.4f)
+            .clickable(enabled = enabled, onClick = onClick)
+    ) {
         Box(modifier = Modifier.size(56.dp).clip(CircleShape).background(bgColor), contentAlignment = Alignment.Center) {
             Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(28.dp))
         }
         Spacer(modifier = Modifier.height(8.dp))
         Text(label, color = Color.Gray, fontSize = 11.sp)
     }
-}
-
-@Composable
-fun QRGeneratorContainer(textToEncode: String) {
-    Box(modifier = Modifier.size(160.dp).background(Color.White, RoundedCornerShape(12.dp)).padding(8.dp), contentAlignment = Alignment.Center) {
-        val qrBitmap = remember(textToEncode) { generateQrCodeBitmap(textToEncode, 512, 512) }
-        qrBitmap?.let { Image(painter = BitmapPainter(it.asImageBitmap()), contentDescription = "QR", modifier = Modifier.size(140.dp)) }
-    }
-}
-
-private fun generateQrCodeBitmap(content: String, width: Int, height: Int): Bitmap? {
-    return try {
-        val bitMatrix = QRCodeWriter().encode(content, BarcodeFormat.QR_CODE, width, height, Hashtable<EncodeHintType, Any>().apply { put(EncodeHintType.MARGIN, 1) })
-        val pixels = IntArray(width * height) { i -> if (bitMatrix.get(i % width, i / width)) 0xFF000000.toInt() else 0xFFFFFFFF.toInt() }
-        Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).apply { setPixels(pixels, 0, width, 0, 0, width, height) }
-    } catch (e: Exception) { null }
 }

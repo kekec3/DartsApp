@@ -23,13 +23,17 @@ import com.example.darts.engine.DartThrow
 import com.example.darts.engine.Multiplier
 import com.example.darts.ui.theme.LimePrimary
 import com.example.darts.ui.theme.TextSecondary
+import com.example.darts.engine.CricketNumber
+import com.example.darts.engine.PlayerStateCricket
+import com.example.darts.ui.theme.BlackSurface
 import com.example.darts.viewModel.states.CricketUiState
-import com.example.darts.viewModel.states.CricketNumber
-import com.example.darts.viewModel.states.PlayerStateCricket
 
 private val BtnSurface  = Color(0xFF252B26)
 private val BtnText     = Color(0xFFEEF2EE)
 private val StrikeColor = Color(0xFF888888)
+
+/** Top-to-bottom order of the cricket numbers on the entry grid. */
+private val ROW_ORDER = listOf(20, 19, 18, 17, 16, 15, DartThrow.BULL)
 
 @Composable
 fun CricketEntry(
@@ -41,36 +45,10 @@ fun CricketEntry(
 ) {
     var multiplier by remember { mutableStateOf(Multiplier.SINGLE) }
 
-    val localDarts = remember(cricketState.currentPlayerIndex) { mutableStateListOf<DartThrow>() }
-
-    if (localDarts.size > dartsEntered) {
-        while (localDarts.size > dartsEntered) {
-            localDarts.removeLast()
-        }
-    }
-
-    val curr = cricketState.currentPlayerIndex
-    val previewPlayerStates: List<PlayerStateCricket> = cricketState.playerStates
-        .toMutableList()
-        .also { states ->
-            if (states.isNotEmpty() && curr in states.indices) {
-                for (dart in localDarts) {
-                    val number = dart.value
-                    if (number == 0 || number !in (states[curr].numbers)) continue
-                    val currentMarks = states[curr].numbers[number]?.marks ?: 0
-                    if (currentMarks >= 3) continue
-                    val newMarks = (currentMarks + dart.multiplier.mul).coerceAtMost(3)
-                    states[curr] = states[curr].copy(
-                        numbers = states[curr].numbers.toMutableMap().apply {
-                            put(number, CricketNumber(newMarks))
-                        }
-                    )
-                }
-            }
-        }
+    // Board as it will look once the darts of the visit in progress are committed.
+    val previewPlayerStates = remember(cricketState) { cricketState.withPendingMarks() }
 
     fun addAndReset(dart: DartThrow) {
-        localDarts.add(dart)
         onDartAdded(dart)
         multiplier = Multiplier.SINGLE
     }
@@ -91,14 +69,17 @@ fun CricketEntry(
                 .height(40.dp)
         )
 
-        val cricketNumbers = listOf(20, 19, 18, 17, 16, 15, 25)
-        cricketNumbers.forEach { num ->
+        ROW_ORDER.forEach { num ->
             CricketRow(
                 number = num,
                 multiplier = multiplier,
                 players = previewPlayerStates,
                 currentPlayerIndex = cricketState.currentPlayerIndex,
-                onNumberClick = { n, m -> addAndReset(DartThrow(n, m)) },
+                onNumberClick = { n, m ->
+                    // There is no triple bull; the most a bull dart can be is a double.
+                    val safeMultiplier = if (n == DartThrow.BULL && m == Multiplier.TRIPLE) Multiplier.DOUBLE else m
+                    addAndReset(DartThrow(n, safeMultiplier))
+                },
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
@@ -120,7 +101,7 @@ fun CricketEntry(
                     .fillMaxHeight()
                     .clip(RoundedCornerShape(10.dp))
                     .background(BtnSurface)
-                    .clickable { addAndReset(DartThrow(0, Multiplier.SINGLE)) },
+                    .clickable { addAndReset(DartThrow.MISS) },
                 contentAlignment = Alignment.Center
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -192,7 +173,7 @@ private fun CricketRow(
             }
         }
 
-        val bgColor  = if (isClosedByAll) Color(0xFF1A201B) else BtnSurface
+        val bgColor  = if (isClosedByAll) BlackSurface else BtnSurface
         val txtColor = if (isClosedByAll) TextSecondary.copy(alpha = 0.4f) else BtnText
 
         Box(
@@ -205,7 +186,7 @@ private fun CricketRow(
             contentAlignment = Alignment.Center
         ) {
             Text(
-                text = if (number == 25) "BULL" else number.toString(),
+                text = if (number == DartThrow.BULL) "BULL" else number.toString(),
                 color = txtColor,
                 fontSize = 20.sp,
                 fontWeight = FontWeight.Bold
@@ -265,4 +246,18 @@ fun CricketMarkCanvas(marks: Int, color: Color, modifier: Modifier = Modifier.si
             )
         }
     }
+}
+
+private fun CricketUiState.withPendingMarks(): List<PlayerStateCricket> {
+    val curr = currentPlayerIndex
+    if (curr !in playerStates.indices) return playerStates
+    var player = playerStates[curr]
+    for (dart in pendingDarts) {
+        val marks = player.numbers[dart.value]?.marks ?: continue
+        if (marks >= 3) continue
+        player = player.copy(
+            numbers = player.numbers + (dart.value to CricketNumber((marks + dart.multiplier.mul).coerceAtMost(3)))
+        )
+    }
+    return playerStates.toMutableList().also { it[curr] = player }
 }

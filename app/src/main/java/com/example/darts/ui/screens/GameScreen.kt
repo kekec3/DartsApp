@@ -23,37 +23,33 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.darts.ui.screens.score_entry.CameraArRecommendationScreen
+import com.example.darts.R
+import com.example.darts.ui.components.PlayerCardMinimal
 import com.example.darts.ui.screens.score_entry.BoardButtonsEntry
+import com.example.darts.ui.screens.score_entry.CameraArRecommendationScreen
 import com.example.darts.ui.screens.score_entry.CricketEntry
 import com.example.darts.ui.screens.score_entry.EntryMethod
 import com.example.darts.ui.screens.score_entry.EntryMethodBar
-import com.example.darts.ui.screens.score_entry.PlayerCardMinimal
 import com.example.darts.ui.screens.score_entry.ScoreInputEntry
+import com.example.darts.ui.screens.score_entry.VoiceEntry
 import com.example.darts.ui.screens.score_entry.methodIcon
-import com.example.darts.ui.screens.score_entry.VoiceRecognitionScreen
+import com.example.darts.ui.theme.BlackPrimary
+import com.example.darts.ui.theme.BlackSecondary
+import com.example.darts.ui.theme.BlackSurface
+import com.example.darts.ui.theme.DividerColor
 import com.example.darts.ui.theme.LimePrimary
 import com.example.darts.ui.theme.TextSecondary
 import com.example.darts.viewModel.BaseGameViewModel
 import com.example.darts.viewModel.GameNavigationEvent
+import com.example.darts.viewModel.GameViewModelCricket
 import com.example.darts.viewModel.states.DartSlotState
 import com.example.darts.viewModel.states.PlayerDisplayState
 import com.example.darts.viewModel.states.TurnDisplayState
 import kotlinx.coroutines.launch
-import com.example.darts.R
-
-// ── Shared colour palette ──────────────────────────────────────────────────────
-val ScreenBg       = Color(0xFF0B0F0C)   // BlackPrimary from theme
-val CardActive     = LimePrimary   // active-player card bg
-val CardInactive   = Color(0xFF1A201B)   // BlackSurface from theme
-val TurnOrange     = LimePrimary
-val HeaderWhite    = Color.White
-val MethodBarBg    = Color(0xFF121712)   // BlackSecondary from theme
-val DividerColor   = Color(0xFF2A2F2A)   // Divider from theme
 
 @Composable
 fun GameScreen(
-    viewModel: BaseGameViewModel,
+    viewModel: BaseGameViewModel<*, *>,
     onNavigateBack: () -> Unit = {},
     onLegSummary: (Int, Int) -> Unit,
     onMatchSummary: (Int) -> Unit
@@ -63,13 +59,23 @@ fun GameScreen(
     val state  by viewModel.displayState.collectAsState()
     val method by viewModel.activeEntryMethod.collectAsState()
     var showArOverlay by remember { mutableStateOf(false) }
-    var showTurnHistory by remember {mutableStateOf(false)}
+    var showTurnHistory by remember { mutableStateOf(false) }
     var showSettingsOverlay by remember { mutableStateOf(false) }
     val history by viewModel.turnHistory.collectAsState()
     var showExitDialog by remember { mutableStateOf(false) }
 
+    // Back closes whichever overlay is open before offering to leave the game.
     BackHandler {
-        showExitDialog = true
+        when {
+            showArOverlay -> showArOverlay = false
+            showTurnHistory -> showTurnHistory = false
+            showSettingsOverlay -> showSettingsOverlay = false
+            else -> showExitDialog = true
+        }
+    }
+
+    fun showMessage(message: String) {
+        scope.launch { snackbarHostState.showSnackbar(message, duration = SnackbarDuration.Short) }
     }
 
     if (showExitDialog) {
@@ -79,7 +85,7 @@ fun GameScreen(
                 Text(
                     text = "Exit Game",
                     fontWeight = FontWeight.Bold,
-                    color = HeaderWhite
+                    color = Color.White
                 )
             },
             text = {
@@ -95,37 +101,24 @@ fun GameScreen(
                         onNavigateBack()
                     }
                 ) {
-                    Text("Yes", color = TurnOrange, fontWeight = FontWeight.Bold)
+                    Text("Yes", color = LimePrimary, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showExitDialog = false }) {
-                    Text("No", color = HeaderWhite)
+                    Text("No", color = Color.White)
                 }
             },
-            containerColor = Color(0xFF1A201B),
+            containerColor = BlackSurface,
             shape = RoundedCornerShape(16.dp)
         )
     }
 
     LaunchedEffect(Unit) {
-
         viewModel.navigationEvents.collect { event ->
-
             when (event) {
-
-                is GameNavigationEvent.LegSummary -> {
-                    viewModel.consumeNavigationEvent()
-                    onLegSummary(
-                        event.gameId,
-                        event.legNumber
-                    )
-                }
-
-                is GameNavigationEvent.MatchSummary -> {
-                    viewModel.consumeNavigationEvent()
-                    onMatchSummary(event.gameId)
-                }
+                is GameNavigationEvent.LegSummary -> onLegSummary(event.gameId, event.legNumber)
+                is GameNavigationEvent.MatchSummary -> onMatchSummary(event.gameId)
             }
         }
     }
@@ -133,7 +126,7 @@ fun GameScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(ScreenBg)
+            .background(BlackPrimary)
             .systemBarsPadding()
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
@@ -142,7 +135,8 @@ fun GameScreen(
                 title   = state.gameTitle,
                 onBack  = { showExitDialog = true },
                 onStats = { showTurnHistory = true },
-                onToggleAr = { showArOverlay = true },
+                // Checkout suggestions only make sense when there is a score to finish (X01).
+                onToggleAr = if (state.turn.remaining != null) ({ showArOverlay = true }) else null,
                 onSettings = { showSettingsOverlay = true }
             )
 
@@ -168,7 +162,7 @@ fun GameScreen(
                 Spacer(Modifier.width(8.dp))
                 Text(
                     text          = "${state.turn.currentPlayerName.uppercase()}'S TURN",
-                    color         = TurnOrange,
+                    color         = LimePrimary,
                     fontSize      = 15.sp,
                     fontWeight    = FontWeight.ExtraBold,
                     letterSpacing = 1.2.sp
@@ -176,7 +170,7 @@ fun GameScreen(
             }
 
             // ── Dart slots bar ────────────────────────────────────────────────
-            DartSlotsBarNew(
+            DartSlotsBar(
                 turn     = state.turn,
                 method   = method,
                 onSubmit = viewModel::commitTurn,
@@ -200,7 +194,7 @@ fun GameScreen(
                 ) { activeMethod ->
                     Surface(
                         tonalElevation = 2.dp,
-                        color          = Color(0xFF121712),
+                        color          = BlackSecondary,
                         shape          = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
                         modifier       = Modifier
                             .fillMaxSize()
@@ -214,12 +208,13 @@ fun GameScreen(
                                     onUndo       = viewModel::undoLastDart
                                 )
                                 is EntryMethod.ScoreInput -> ScoreInputEntry(
-                                    onScoreEntered = { dart ->
-                                        viewModel.addDart(dart)
-                                        viewModel.commitTurn()
+                                    onScoreEntered = { total ->
+                                        if (!viewModel.submitVisitTotal(total)) {
+                                            showMessage("$total can't be scored with three darts")
+                                        }
                                     }
                                 )
-                                is EntryMethod.Voice  -> VoiceRecognitionScreen(
+                                is EntryMethod.Voice  -> VoiceEntry(
                                     onDartAdded = viewModel::addDart,
                                     onUndo = viewModel::undoLastDart,
                                     onSubmit = viewModel::commitTurn
@@ -236,7 +231,7 @@ fun GameScreen(
                                     )
                                 }
                                 is EntryMethod.Cricket -> {
-                                    if (viewModel is com.example.darts.viewModel.GameViewModelCricket) {
+                                    if (viewModel is GameViewModelCricket) {
                                         val cricketState by viewModel.cricketUiState.collectAsState()
                                         CricketEntry(
                                             cricketState = cricketState,
@@ -261,9 +256,9 @@ fun GameScreen(
             )
         }
 
-        // --- AR RECOMMENDATION FULL-SCREEN OVERLAY ---
-        if (showArOverlay) {
-            val remainingScore = state.turn.remaining ?: 501
+        // ── Overlays ──────────────────────────────────────────────────────────
+        val remainingScore = state.turn.remaining
+        if (showArOverlay && remainingScore != null) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -276,7 +271,6 @@ fun GameScreen(
             }
         }
 
-
         AnimatedVisibility(
             visible      = showTurnHistory,
             enter        = slideInVertically { it },
@@ -288,7 +282,6 @@ fun GameScreen(
             )
         }
 
-
         AnimatedVisibility(
             visible = showSettingsOverlay,
             enter = slideInVertically(initialOffsetY = { it }),
@@ -297,13 +290,7 @@ fun GameScreen(
             SettingsScreen(
                 modifier = Modifier.fillMaxSize(),
                 onBack = { showSettingsOverlay = false },
-                onImportData = {
-                    scope.launch {
-                        snackbarHostState.showSnackbar(
-                            message = "Import is unavailable during the game",
-                            duration = SnackbarDuration.Short
-                        )
-                    }               }
+                onImportData = { showMessage("Import is unavailable during the game") }
             )
         }
 
@@ -314,7 +301,7 @@ fun GameScreen(
                 .padding(bottom = 16.dp)
         ) { data ->
             Snackbar(
-                containerColor = Color(0xFF1A201B), // Matches your CardInactive
+                containerColor = BlackSurface,
                 contentColor = Color.White,
                 shape = RoundedCornerShape(12.dp),
                 snackbarData = data
@@ -330,7 +317,7 @@ private fun GameTopBar(
     title: String,
     onBack: () -> Unit,
     onStats: () -> Unit,
-    onToggleAr: () -> Unit,
+    onToggleAr: (() -> Unit)?,
     onSettings: () -> Unit,
 ) {
     Row(
@@ -340,24 +327,26 @@ private fun GameTopBar(
         verticalAlignment = Alignment.CenterVertically
     ) {
         IconButton(onClick = onBack) {
-            Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = HeaderWhite)
+            Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Color.White)
         }
         Text(
             text       = title,
-            color      = HeaderWhite,
+            color      = Color.White,
             fontSize   = 24.sp,
             fontWeight = FontWeight.ExtraBold,
             modifier   = Modifier.weight(1f),
             textAlign  = TextAlign.Center
         )
-        IconButton(onClick = onToggleAr) {
-            Icon(Icons.Default.Adjust, "AR Target Helper", tint = LimePrimary)
+        if (onToggleAr != null) {
+            IconButton(onClick = onToggleAr) {
+                Icon(Icons.Default.Adjust, "AR Target Helper", tint = LimePrimary)
+            }
         }
         IconButton(onClick = onStats) {
-            Icon(Icons.AutoMirrored.Filled.TrendingUp, "Stats", tint = HeaderWhite)
+            Icon(Icons.AutoMirrored.Filled.TrendingUp, "Stats", tint = Color.White)
         }
         IconButton(onClick = onSettings) {
-            Icon(Icons.Default.Settings, "Settings", tint = HeaderWhite)
+            Icon(Icons.Default.Settings, "Settings", tint = Color.White)
         }
     }
 }
@@ -400,7 +389,7 @@ private fun PlayerRowBig(
             items(players, key = { it.id }) { player ->
                 PlayerCardMinimal(
                     player = player,
-                    modifier = Modifier.width(175.dp) // Slightly wider card for better visibility
+                    modifier = Modifier.width(175.dp)
                 )
             }
         }
@@ -410,7 +399,7 @@ private fun PlayerRowBig(
 // ── Dart slots bar ────────────────────────────────────────────────────────────
 
 @Composable
-private fun DartSlotsBarNew(
+private fun DartSlotsBar(
     turn: TurnDisplayState,
     method: EntryMethod,
     onSubmit: () -> Unit,
@@ -421,7 +410,7 @@ private fun DartSlotsBarNew(
     Surface(
         modifier        = modifier.height(64.dp),
         shape           = RoundedCornerShape(32.dp),
-        color           = if (isBust) Color(0xFF2A1010) else Color(0xFF1A201B),
+        color           = if (isBust) Color(0xFF2A1010) else BlackSurface,
         shadowElevation = 6.dp
     ) {
         Row(
@@ -438,7 +427,7 @@ private fun DartSlotsBarNew(
                 Icon(
                     imageVector        = methodIcon(method),
                     contentDescription = null,
-                    tint               = if (isBust) TurnOrange else TextSecondary,
+                    tint               = if (isBust) LimePrimary else TextSecondary,
                     modifier           = Modifier.size(24.dp)
                 )
             }
@@ -467,7 +456,7 @@ private fun DartSlotsBarNew(
                             .height(54.dp)
                             .width(104.dp)
                             .clip(RoundedCornerShape(25.dp))
-                            .background(TurnOrange),
+                            .background(LimePrimary),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
@@ -481,16 +470,13 @@ private fun DartSlotsBarNew(
                 } else {
                     Button(
                         onClick  = onSubmit,
-                        enabled  = true,
                         shape    = RoundedCornerShape(25.dp),
                         modifier = Modifier
                             .height(54.dp)
                             .width(104.dp),
                         colors   = ButtonDefaults.buttonColors(
-                            containerColor         = LimePrimary,
-                            contentColor           = Color(0xFF0B0F0C),
-                            disabledContainerColor = Color(0xFF2A3030),
-                            disabledContentColor   = Color(0xFF4A5555)
+                            containerColor = LimePrimary,
+                            contentColor   = BlackPrimary
                         ),
                         contentPadding = PaddingValues(0.dp)
                     ) {
@@ -499,13 +485,13 @@ private fun DartSlotsBarNew(
                                 "SUBMIT",
                                 fontWeight = FontWeight.ExtraBold,
                                 fontSize   = 13.sp,
-                                color      = Color(0xFF0B0F0C)
+                                color      = BlackPrimary
                             )
                             if (turn.dartsEnteredCount > 0) {
                                 Text(
                                     "+${turn.turnScore}",
                                     fontSize   = 11.sp,
-                                    color      = Color(0xFF0B0F0C).copy(alpha = 0.7f),
+                                    color      = BlackPrimary.copy(alpha = 0.7f),
                                     fontWeight = FontWeight.Bold
                                 )
                             }
@@ -531,13 +517,13 @@ private fun DartSlotCell(
             slot.dart != null -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
                     text       = slot.dart.displayString(),
-                    color      = if (isBust) TurnOrange else Color.White,
+                    color      = if (isBust) LimePrimary else Color.White,
                     fontSize   = 14.sp,
                     fontWeight = FontWeight.ExtraBold
                 )
                 Text(
                     text     = "${slot.dart.score()}",
-                    color    = if (isBust) TurnOrange.copy(alpha = 0.6f) else TextSecondary,
+                    color    = if (isBust) LimePrimary.copy(alpha = 0.6f) else TextSecondary,
                     fontSize = 11.sp
                 )
             }
@@ -550,6 +536,3 @@ private fun DartSlotCell(
         }
     }
 }
-
-// Entry-method icons live with the entry-method components, in
-// score_entry/ScoreEntryComponents.kt.

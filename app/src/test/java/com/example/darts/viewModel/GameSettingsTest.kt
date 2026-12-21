@@ -1,5 +1,6 @@
 package com.example.darts.viewModel
 
+import com.example.darts.engine.GameMode
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -9,7 +10,7 @@ class GameSettingsTest {
     fun `default settings use expected defaults`() {
         val settings = GameSettings()
 
-        assertEquals("x01", settings.type)
+        assertEquals(GameMode.X01, settings.mode)
         assertEquals("501", settings.startingScore)
         assertEquals(3, settings.legs)
         assertFalse(settings.doubleOut)
@@ -23,7 +24,7 @@ class GameSettingsTest {
     @Test
     fun `copy with modified values works`() {
         val settings = GameSettings(
-            type = "cricket",
+            mode = GameMode.CRICKET,
             startingScore = "301",
             legs = 5,
             doubleOut = true,
@@ -34,7 +35,7 @@ class GameSettingsTest {
             startingPlayerId = 42
         )
 
-        assertEquals("cricket", settings.type)
+        assertEquals(GameMode.CRICKET, settings.mode)
         assertEquals("301", settings.startingScore)
         assertEquals(5, settings.legs)
         assertTrue(settings.doubleOut)
@@ -47,10 +48,10 @@ class GameSettingsTest {
 
     @Test
     fun `copy preserves unmodified values`() {
-        val original = GameSettings(type = "x01", legs = 7)
+        val original = GameSettings(mode = GameMode.X01, legs = 7)
         val modified = original.copy(legs = 5)
 
-        assertEquals("x01", modified.type) // preserved
+        assertEquals(GameMode.X01, modified.mode) // preserved
         assertEquals(5, modified.legs) // changed
     }
 

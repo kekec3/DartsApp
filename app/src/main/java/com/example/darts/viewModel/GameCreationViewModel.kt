@@ -8,18 +8,20 @@ import com.example.darts.db.entities.Game
 import com.example.darts.db.entities.Player
 import com.example.darts.db.repositories.GameRepository
 import com.example.darts.db.repositories.BattleRepository
-import com.example.darts.repository.SettingsRepository
+import com.example.darts.db.repositories.SettingsRepository
+import com.example.darts.utils.formatDateTime
 import com.google.android.gms.location.FusedLocationProviderClient
 import com.google.android.gms.location.Priority
+import com.google.android.gms.tasks.CancellationTokenSource
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withTimeoutOrNull
-import java.text.SimpleDateFormat
-import java.util.*
 import javax.inject.Inject
+
+private const val TAG = "GameCreation"
 
 @HiltViewModel
 class GameCreationViewModel @Inject constructor(
@@ -47,7 +49,7 @@ class GameCreationViewModel @Inject constructor(
     @OptIn(ExperimentalCoroutinesApi::class)
     val battlePlayers: StateFlow<List<Player>> = _currentBattleId
         .filterNotNull()
-        .mapLatest { id -> // Changed from flatMapLatest to mapLatest
+        .mapLatest { id ->
             battleRepository.getPlayersOfBattle(id)
         }
         .stateIn(
@@ -55,28 +57,14 @@ class GameCreationViewModel @Inject constructor(
             started = SharingStarted.WhileSubscribed(5000),
             initialValue = emptyList()
         )
+
     fun loadBattle(battleId: Int) {
         if (_currentBattleId.value != battleId) {
             _currentBattleId.value = battleId
         }
     }
 
-    private val _gameSettings = MutableStateFlow(
-        GameSettings(
-            type = settingsRepository.getGameType(),
-            startingScore = settingsRepository.getStartingScore(),
-            legs = settingsRepository.getLegs(),
-            doubleOut = settingsRepository.isDoubleOut(),
-            masterIn = settingsRepository.isMasterIn(),
-            cutThroat = settingsRepository.isCutThroat(),
-            showSuggestions = settingsRepository.isShowSuggestions(),
-            trackLocation = settingsRepository.isTrackLocation(),
-            startingPlayerId = when (settingsRepository.getStartingPlayerDefault().lowercase()) {
-                "random" -> -1
-                else -> -2
-            }
-        )
-    )
+    private val _gameSettings = MutableStateFlow(defaultSettings())
     val gameSettings = _gameSettings.asStateFlow()
 
     fun updateSettings(settings: GameSettings) {
@@ -84,21 +72,22 @@ class GameCreationViewModel @Inject constructor(
     }
 
     fun resetToDefaults() {
-        _gameSettings.value = GameSettings(
-            type = settingsRepository.getGameType(),
-            startingScore = settingsRepository.getStartingScore(),
-            legs = settingsRepository.getLegs(),
-            doubleOut = settingsRepository.isDoubleOut(),
-            masterIn = settingsRepository.isMasterIn(),
-            cutThroat = settingsRepository.isCutThroat(),
-            showSuggestions = settingsRepository.isShowSuggestions(),
-            trackLocation = settingsRepository.isTrackLocation(),
-            startingPlayerId = when (settingsRepository.getStartingPlayerDefault().lowercase()) {
-                "random" -> -1
-                else -> -2
-            }
-        )
+        _gameSettings.value = defaultSettings()
     }
+
+    /** The defaults chosen on the app Settings screen. */
+    private fun defaultSettings() = GameSettings(
+        mode = settingsRepository.getGameMode(),
+        startingScore = settingsRepository.getStartingScore(),
+        legs = settingsRepository.getLegs(),
+        doubleOut = settingsRepository.isDoubleOut(),
+        masterIn = settingsRepository.isMasterIn(),
+        cutThroat = settingsRepository.isCutThroat(),
+        showSuggestions = settingsRepository.isShowSuggestions(),
+        trackLocation = settingsRepository.isTrackLocation(),
+        startingPlayerId = if (settingsRepository.getStartingPlayerDefault().equals("random", ignoreCase = true))
+            StartingPlayer.RANDOM else StartingPlayer.DEFAULT_ORDER,
+    )
 
     private val _isCreatingGame = MutableStateFlow(false)
     val isCreatingGame = _isCreatingGame.asStateFlow()
@@ -115,15 +104,14 @@ class GameCreationViewModel @Inject constructor(
 
         viewModelScope.launch {
             try {
-                val dateString = SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.getDefault()).format(Date())
+                val dateString = formatDateTime()
 
                 var coords = ""
 
                 if (_gameSettings.value.trackLocation) {
                     coords = getDeviceLocation()
                     if (coords.isEmpty() || coords == "0.0,0.0") {
-                        Log.e("LOCATION", "Tracking enabled but coordinates couldn't be fetched.")
-                        _isCreatingGame.value = false
+                        Log.e(TAG, "Tracking enabled but coordinates couldn't be fetched.")
                         onError("Failed to acquire exact GPS coordinates. Please try again.")
                         return@launch
                     }
@@ -134,14 +122,13 @@ class GameCreationViewModel @Inject constructor(
                     date = dateString,
                     location = coords,
                     duration = 0L,
-                    type = _gameSettings.value.type
+                    type = _gameSettings.value.mode.typeKey
                 )
 
-                val newGameId = gameRepository.createNewGame(newGame).toInt()
-                onComplete(newGameId)
+                onComplete(gameRepository.createNewGame(newGame))
 
             } catch (e: Exception) {
-                Log.e("LOCATION", "saveAndStartGame failed", e)
+                Log.e(TAG, "saveAndStartGame failed", e)
                 onError(e.message ?: "An unexpected error occurred.")
             } finally {
                 _isCreatingGame.value = false
@@ -155,7 +142,7 @@ class GameCreationViewModel @Inject constructor(
             val currentLocation = withTimeoutOrNull(12000) {
                 fusedLocationClient.getCurrentLocation(
                     Priority.PRIORITY_HIGH_ACCURACY,
-                    com.google.android.gms.tasks.CancellationTokenSource().token
+                    CancellationTokenSource().token
                 ).await()
             }
 
@@ -168,7 +155,7 @@ class GameCreationViewModel @Inject constructor(
                 return "${lastLocation.latitude},${lastLocation.longitude}"
             }
         } catch (e: Exception) {
-            Log.e("LOCATION", "getDeviceLocation execution failed", e)
+            Log.e(TAG, "getDeviceLocation failed", e)
         }
         return ""
     }

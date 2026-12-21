@@ -1,131 +1,44 @@
 package com.example.darts.viewModel
 
-import android.util.Log
-import androidx.lifecycle.ViewModel
-import androidx.lifecycle.viewModelScope
-import com.example.darts.db.entities.Moment
-import com.example.darts.db.entities.MomentType
+import com.example.darts.db.entities.Player
 import com.example.darts.db.entities.PlayerLegStats
 import com.example.darts.db.repositories.BattleRepository
 import com.example.darts.db.repositories.GameRepository
 import com.example.darts.db.repositories.MomentRepository
+import com.example.darts.db.repositories.SettingsRepository
 import com.example.darts.db.repositories.StatRepository
-import com.example.darts.repository.SettingsRepository // FIX: Corrected import to match your actual package path
+import com.example.darts.di.ApplicationScope
+import com.example.darts.engine.DartRecommendationEngine
+import com.example.darts.engine.DartTarget
 import com.example.darts.engine.DartThrow
 import com.example.darts.engine.GameEngineX01
+import com.example.darts.engine.GameState
+import com.example.darts.engine.Multiplier
+import com.example.darts.engine.PlayerStateX01
 import com.example.darts.engine.Turn
 import com.example.darts.ui.screens.score_entry.EntryMethod
 import com.example.darts.utils.SoundManager
-import com.example.darts.viewModel.states.DartSlotState
-import com.example.darts.viewModel.states.GameDisplayState
-import com.example.darts.viewModel.states.GameState
 import com.example.darts.viewModel.states.PlayerDisplayState
-import com.example.darts.viewModel.states.PlayerStateX01
 import com.example.darts.viewModel.states.StatRow
 import com.example.darts.viewModel.states.TurnDisplayState
-import com.google.gson.Gson
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asSharedFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.launch
 import javax.inject.Inject
 import kotlin.time.Duration.Companion.milliseconds
 
 @HiltViewModel
 class GameViewModelX01 @Inject constructor(
-    private val gameRepository: GameRepository,
-    private val battleRepository: BattleRepository,
-    private val momentRepository: MomentRepository,
+    gameRepository: GameRepository,
+    battleRepository: BattleRepository,
+    momentRepository: MomentRepository,
+    statRepository: StatRepository,
+    @ApplicationScope applicationScope: CoroutineScope,
     private val soundManager: SoundManager,
-    private val statRepository: StatRepository,
-    private val settingsRepository: SettingsRepository // Injected properly
-) : ViewModel(), BaseGameViewModel {
-
-    private val _navigationEvents = MutableSharedFlow<GameNavigationEvent>()
-    override val navigationEvents = _navigationEvents.asSharedFlow()
-
-    private val _turnHistory = MutableStateFlow<List<TurnSummary>>(emptyList())
-    override val turnHistory: StateFlow<List<TurnSummary>> = _turnHistory.asStateFlow()
-
-    override fun consumeNavigationEvent() {}
-
-    private var isInitialized = false
-    private lateinit var engine: GameEngineX01
-    private var gameId: Int = -1
-
-    override fun getGameRepository(): GameRepository{
-        return gameRepository
-    }
-    fun startGame(players: List<PlayerStateX01>, target: Int = 501, doubleOut: Boolean = false, masterIn: Boolean = false, maxLegs: Int = 3) {
-        engine = GameEngineX01(players, target, doubleOut, masterIn, maxLegs)
-        refresh()
-    }
-
-    override fun loadGame(gameId: Int, maxLegs: Int, config: GameConfig) {
-        if (isInitialized) return
-        isInitialized = true
-
-        val cfg = config as XO1Config
-        this.gameId = gameId
-
-        viewModelScope.launch {
-            val game = gameRepository.getGameById(gameId) ?: return@launch
-            val players = battleRepository.getPlayersOfBattle(game.idBattle)
-
-            val orderedPlayers = when {
-                cfg.startingPlayerId == -1 -> players.shuffled()
-                cfg.startingPlayerId > 0 -> {
-                    val startIndex = players.indexOfFirst { it.idPlayer == cfg.startingPlayerId }
-                    if (startIndex != -1) {
-                        players.subList(startIndex, players.size) + players.subList(0, startIndex)
-                    } else {
-                        players
-                    }
-                }
-                else -> players
-            }
-            val playerStates = orderedPlayers.map { PlayerStateX01(it) }
-
-            startGame(
-                players = playerStates,
-                target = cfg.target,
-                doubleOut = cfg.doubleOut,
-                masterIn = cfg.masterIn,
-                maxLegs = maxLegs
-            )
-
-            if (settingsRepository.isSoundEffects()) {
-                delay(600.milliseconds)
-                soundManager.playGameOn()
-            }
-        }
-
-        _turnHistory.value = emptyList()
-    }
-
-    override fun captureGameMoment(type: MomentType, contentValue: String) {
-        viewModelScope.launch {
-            Log.d("MomentCapture", "Capturing $type with value: $contentValue for gameId: $gameId")
-            if (gameId != -1) {
-                val currentTurn = _turnHistory.value.size + 1
-                momentRepository.saveMoment(Moment(idGame = gameId, type = type, contentValue = contentValue, turnNumber = currentTurn))
-            } else {
-                Log.e("MomentCapture", "GameId is -1! Could not save moment.")
-            }
-        }
-    }
-
-    private val currentDarts = mutableListOf<DartThrow>()
-
-    private val _displayState = MutableStateFlow(GameDisplayState())
-    override val displayState: StateFlow<GameDisplayState> = _displayState.asStateFlow()
-
-    private val _entryMethod = MutableStateFlow<EntryMethod>(EntryMethod.BoardButtons)
-    override val activeEntryMethod: StateFlow<EntryMethod> = _entryMethod.asStateFlow()
+    private val settingsRepository: SettingsRepository,
+) : BaseGameViewModel<PlayerStateX01, GameEngineX01>(
+    gameRepository, battleRepository, momentRepository, statRepository, applicationScope
+) {
 
     override val supportedEntryMethods = listOf(
         EntryMethod.BoardButtons,
@@ -134,193 +47,186 @@ class GameViewModelX01 @Inject constructor(
         EntryMethod.Camera
     )
 
-    override fun addDart(dart: DartThrow) {
-        if (currentDarts.size >= 3 || _displayState.value.isFinished) return
-        currentDarts.add(dart)
+    override val updatesCareerStats = true
 
-        val engineState = engine.getState()
-        val currentScore = engineState.playerStates[engineState.currPlayer].score
-        val newTotal = currentDarts.sumOf { it.score() }
-        val remaining = currentScore - newTotal
-
-        val isCheckout = remaining == 0 && (!engine.doubleOut || dart.isDouble())
-        val isBust = remaining < 0 || (remaining == 1 && engine.doubleOut)
-
-        if (currentDarts.size == 3 || isCheckout || isBust) {
-            commitTurn()
-            return
-        }
-
-        refresh()
+    override fun createEngine(players: List<Player>, targetLegs: Int, config: GameConfig): GameEngineX01 {
+        val cfg = config as X01Config
+        return GameEngineX01(
+            players = players.map { PlayerStateX01(it) },
+            target = cfg.target,
+            doubleOut = cfg.doubleOut,
+            masterIn = cfg.masterIn,
+            targetLegs = targetLegs,
+        )
     }
 
-    override fun undoLastDart() {
-        if (currentDarts.isNotEmpty()) {
-            currentDarts.removeAt(currentDarts.size - 1)
-        } else {
-            val (_, lastTurn) = engine.undoTurn()
-            for (dart in lastTurn.darts.dropLast(1)) {
-                currentDarts.add(dart)
-            }
-            _turnHistory.value = _turnHistory.value.dropLast(1)
-        }
-        refresh()
-    }
-
-    override fun commitTurn() {
-        if (_displayState.value.isFinished) return
-
-        val preTurnState = engine.getState()
-        val turnScore    = currentDarts.sumOf { it.score() }
-        val remaining    = preTurnState.playerStates[preTurnState.currPlayer].score - turnScore
-        val isBust       = remaining < 0 || (remaining == 1 && engine.doubleOut)
-
-        val paddedDarts = currentDarts.toMutableList().apply {
-            while (size < 3) {
-                add(DartThrow(0, com.example.darts.engine.Multiplier.SINGLE))
-            }
-        }
-
-        val newState = engine.submitTurn(Turn(paddedDarts))
-
-        _turnHistory.value = engine.turnHistory.mapIndexed { index, t ->
-            TurnSummary(
-                turnNumber    = index + 1,
-                playerName    = preTurnState.playerStates[index % preTurnState.playerStates.size].player.username,
-                dartDisplays  = t.darts.map { it.displayString() },
-                turnScore     = t.darts.sumOf { it.score() },
-                remainingAfter = remaining
-            )
-        }
-
-        currentDarts.clear()
-        refresh()
-
-        if (newState.legJustCompleted) {
-            persistLegStats(newState)
-        }
-
+    override suspend fun onGameStarted() {
         if (settingsRepository.isSoundEffects()) {
-            when {
-                newState.isFinished -> soundManager.playGameShot()
-                isBust              -> soundManager.playScore(0)
-                else                -> soundManager.playScore(turnScore)
-            }
+            delay(600.milliseconds)
+            soundManager.playGameOn()
         }
     }
 
-    private fun persistLegStats(newState: GameState<PlayerStateX01>) {
-        viewModelScope.launch {
-            val rows = newState.completedLegStats.mapIndexed { index, ps ->
-                val avg = if (ps.legDartsThrown > 0)
-                    (ps.legTotalScored.toFloat() / ps.legDartsThrown) * 3f
-                else 0f
-                PlayerLegStats(
-                    gameId = gameId,
-                    playerId = ps.player.idPlayer,
-                    legNumber = newState.completedLegNumber,
-                    won = (index == newState.completedLegWinnerIndex),
-                    dartsThrown = ps.legDartsThrown,
-                    totalScored = ps.legTotalScored,
-                    average = avg,
-                    checkoutAttempts = ps.legCheckoutAttempts,
-                    checkoutsHit = ps.legCheckoutsHit,
-                    highestCheckout = ps.legHighestCheckout,
-                    scores180 = ps.leg180s,
-                    scores140Plus = ps.leg140Plus,
-                    scores100Plus = ps.leg100Plus,
-                )
-            }
-            val savedRows = statRepository.saveLegStats(rows)
-
-            val matchWinnerId = if (newState.isFinished)
-                newState.playerStates.maxByOrNull { it.legsWon }?.player?.idPlayer
-            else null
-
-            statRepository.updateCareerStats(
-                legStats      = savedRows,
-                isMatchEnd    = newState.isFinished,
-                matchWinnerId = matchWinnerId,
-            )
-
-            if (newState.isFinished) {
-                val jsonHistory = Gson().toJson(_turnHistory.value)
-                gameRepository.saveGameHistory(gameId, jsonHistory)
-                gameRepository.markGameFinished(gameId)
-                _navigationEvents.emit(GameNavigationEvent.MatchSummary(gameId))
-            } else {
-                _navigationEvents.emit(
-                    GameNavigationEvent.LegSummary(
-                        gameId = gameId,
-                        legNumber = newState.completedLegNumber
-                    )
-                )
-            }
+    override fun onDartAdded(dart: DartThrow) {
+        val remaining = currentPlayerScore() - currentDarts.sumOf { it.score() }
+        if (currentDarts.size == Turn.DARTS_PER_TURN || remaining <= 0 || isBust(remaining, dart)) {
+            commitTurn()
+        } else {
+            refresh()
         }
     }
+
+    /** A checkout ends the visit early, so only the darts actually thrown count. */
+    override fun buildTurn(darts: List<DartThrow>): Turn {
+        val remaining = currentPlayerScore() - darts.sumOf { it.score() }
+        val isCheckout = darts.isNotEmpty() && remaining == 0 && !isBust(remaining, darts.last())
+        return if (isCheckout) Turn(darts) else Turn.padded(darts)
+    }
+
+    override fun submitVisitTotal(total: Int): Boolean {
+        if (!isReady || displayState.value.isFinished) return false
+        val darts = dartsForVisitTotal(total, currentPlayerScore()) ?: return false
+        currentDarts.clear()
+        currentDarts.addAll(darts)
+        commitTurn()
+        return true
+    }
+
+    override fun onTurnCommitted(
+        before: GameState<PlayerStateX01>,
+        turn: Turn,
+        after: GameState<PlayerStateX01>,
+    ) {
+        if (!settingsRepository.isSoundEffects()) return
+        if (after.isFinished) {
+            soundManager.playGameShot()
+        } else {
+            // lastScore is what actually counted: 0 on a bust, master-in aware.
+            soundManager.playScore(after.playerStates[before.currPlayer].lastScore)
+        }
+    }
+
+    override fun summarizeTurn(
+        turnNumber: Int,
+        before: GameState<PlayerStateX01>,
+        turn: Turn,
+        after: GameState<PlayerStateX01>,
+    ): TurnSummary {
+        val wonLeg = after.legJustCompleted && after.completedLegWinnerIndex == before.currPlayer
+        return super.summarizeTurn(turnNumber, before, turn, after).copy(
+            remainingAfter = if (wonLeg) 0 else after.playerStates[before.currPlayer].score
+        )
+    }
+
+    override fun buildTurnDisplay(state: GameState<PlayerStateX01>, currentPlayer: PlayerStateX01?): TurnDisplayState {
+        val currentScore = currentPlayer?.score ?: 0
+        val turnTotal = currentDarts.sumOf { it.score() }
+        val rawRemaining = currentScore - turnTotal
+        val bust = currentDarts.isNotEmpty() && isBust(rawRemaining, currentDarts.last())
+
+        return super.buildTurnDisplay(state, currentPlayer).copy(
+            turnScore = if (bust) 0 else turnTotal,
+            remaining = if (bust) currentScore else rawRemaining,
+            isBust = bust,
+        )
+    }
+
+    override fun mapPlayer(ps: PlayerStateX01, isCurrent: Boolean): PlayerDisplayState {
+        val totalScored = engine.target - ps.score
+        val avg = if (ps.dartsThrown > 0)
+            "%.2f".format((totalScored.toFloat() / ps.dartsThrown) * 3)
+        else "0.00"
+
+        return PlayerDisplayState(
+            id = ps.player.idPlayer.toString(),
+            name = ps.player.username,
+            primaryScore = ps.score.toString(),
+            legsWon = ps.legsWon,
+            stats = listOf(
+                StatRow("3-dart avg.", avg),
+                StatRow("Last score", if (ps.lastScore > 0) ps.lastScore.toString() else "-"),
+                StatRow("Darts thrown", ps.dartsThrown.toString())
+            ),
+            isCurrent = isCurrent
+        )
+    }
+
+    override fun toLegStats(ps: PlayerStateX01, legNumber: Int, won: Boolean) = PlayerLegStats(
+        gameId = gameId,
+        playerId = ps.player.idPlayer,
+        legNumber = legNumber,
+        won = won,
+        dartsThrown = ps.legDartsThrown,
+        totalScored = ps.legTotalScored,
+        average = if (ps.legDartsThrown > 0) ps.legTotalScored.toFloat() / ps.legDartsThrown * 3f else 0f,
+        checkoutAttempts = ps.legCheckoutAttempts,
+        checkoutsHit = ps.legCheckoutsHit,
+        highestCheckout = ps.legHighestCheckout,
+        scores180 = ps.leg180s,
+        scores140Plus = ps.leg140Plus,
+        scores100Plus = ps.leg100Plus,
+    )
 
     override fun onCleared() {
         super.onCleared()
         soundManager.release()
     }
 
-    override fun setEntryMethod(method: EntryMethod) {
-        _entryMethod.value = method
+    // ── Helpers ───────────────────────────────────────────────────────────
+
+    private fun currentPlayerScore(): Int {
+        val state = engine.getState()
+        return state.playerStates[state.currPlayer].score
     }
 
-    private fun refresh() {
-        val engineState   = engine.getState()
-        val currentPlayer = engineState.playerStates.getOrNull(engineState.currPlayer)
-        val currentScore  = currentPlayer?.score ?: 0
-        val turnTotal     = currentDarts.sumOf { it.score() }
-        val rawRemaining  = currentScore - turnTotal
-        val isBust        = rawRemaining < 0 || (rawRemaining == 1 && engine.doubleOut)
-        val remaining     = if (isBust) currentScore else rawRemaining
+    /** Same bust rules as the engine: below zero, left on 1, or finished without a double. */
+    private fun isBust(remaining: Int, lastDart: DartThrow): Boolean =
+        remaining < 0 ||
+            (engine.doubleOut && remaining == 1) ||
+            (engine.doubleOut && remaining == 0 && !lastDart.isDouble())
 
-        val winner = if (engineState.isFinished)
-            engineState.playerStates.maxByOrNull { it.legsWon }?.player?.username
-        else null
+    /**
+     * Turns a visit total into three plausible darts so the engine can score it. A total
+     * that checks out uses a real checkout route (ending on a double when double-out is on).
+     * Returns null for totals that three darts cannot make (e.g. 179).
+     */
+    private fun dartsForVisitTotal(total: Int, currentScore: Int): List<DartThrow>? {
+        if (total !in 0..180) return null
 
-        val legsText = if (engineState.maxLegs == 1) "1 LEG"
-        else "BEST OF ${engineState.maxLegs} LEGS"
+        if (total == currentScore) {
+            DartRecommendationEngine.getBestCheckout(total)?.let { path ->
+                return path.darts.map { it.toDartThrow() }
+            }
+            if (engine.doubleOut) return null
+        }
 
-        _displayState.value = GameDisplayState(
-            gameTitle  = legsText,
-            players    = engineState.playerStates.mapIndexed { idx, ps ->
-                mapPlayer(ps, idx == engineState.currPlayer, engine.target)
-            },
-            turn = TurnDisplayState(
-                slots = List(3) { i -> DartSlotState(currentDarts.getOrNull(i), i) },
-                turnScore = if (isBust) 0 else turnTotal,
-                remaining = remaining,
-                isBust = isBust,
-                currentPlayerName = currentPlayer?.player?.username ?: "",
-                dartsEnteredCount = currentDarts.size
-            ),
-            isFinished = engineState.isFinished,
-            winner     = winner
-        )
+        // Greedy: largest darts first, which also satisfies master-in when possible.
+        val candidates = buildList {
+            for (n in 20 downTo 1) add(DartThrow(n, Multiplier.TRIPLE))
+            add(DartThrow(DartThrow.BULL, Multiplier.DOUBLE))
+            for (n in 20 downTo 1) add(DartThrow(n, Multiplier.DOUBLE))
+            add(DartThrow(DartThrow.BULL, Multiplier.SINGLE))
+            for (n in 20 downTo 1) add(DartThrow(n, Multiplier.SINGLE))
+        }.sortedByDescending { it.score() }
+
+        fun search(left: Int, dartsLeft: Int): List<DartThrow>? {
+            if (left == 0) return emptyList()
+            if (dartsLeft == 0) return null
+            for (dart in candidates) {
+                if (dart.score() > left) continue
+                search(left - dart.score(), dartsLeft - 1)?.let { return listOf(dart) + it }
+            }
+            return null
+        }
+
+        return search(total, Turn.DARTS_PER_TURN)
     }
 
-    private fun mapPlayer(ps: PlayerStateX01, isCurrent: Boolean, target: Int): PlayerDisplayState {
-        val totalScored = target - ps.score
-        val avg = if (ps.dartsThrown > 0)
-            "%.2f".format((totalScored.toFloat() / ps.dartsThrown) * 3)
-        else "0.00"
-
-        val lastScoreText = if (ps.lastScore > 0) ps.lastScore.toString() else "-"
-
-        return PlayerDisplayState(
-            id           = ps.player.idPlayer.toString(),
-            name         = ps.player.username,
-            primaryScore = ps.score.toString(),
-            legsWon      = ps.legsWon,
-            stats = listOf(
-                StatRow("3-dart avg.", avg),
-                StatRow("Last score",  lastScoreText),
-                StatRow("Darts thrown", ps.dartsThrown.toString())
-            ),
-            isCurrent = isCurrent
-        )
+    private fun DartTarget.toDartThrow(): DartThrow = when {
+        name == "BULL" -> DartThrow(DartThrow.BULL, Multiplier.DOUBLE)
+        name == "OUTER_BULL" -> DartThrow(DartThrow.BULL, Multiplier.SINGLE)
+        isTriple -> DartThrow(score / 3, Multiplier.TRIPLE)
+        isDouble -> DartThrow(score / 2, Multiplier.DOUBLE)
+        else -> DartThrow(score, Multiplier.SINGLE)
     }
 }

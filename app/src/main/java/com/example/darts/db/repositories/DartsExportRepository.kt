@@ -1,11 +1,12 @@
-package com.example.darts.repository
+package com.example.darts.db.repositories
 
 import android.content.Context
 import android.net.Uri
+import android.util.Log
 import android.util.Base64
 import androidx.room.withTransaction
 import com.example.darts.db.DartsDatabase
-import com.example.darts.db.dao.StatDao
+import com.example.darts.db.daos.StatDao
 import com.example.darts.db.daos.BattleDAO
 import com.example.darts.db.daos.GameDAO
 import com.example.darts.db.daos.MomentDAO
@@ -26,6 +27,8 @@ import java.util.zip.GZIPInputStream
 import java.util.zip.GZIPOutputStream
 import javax.inject.Inject
 
+private const val TAG = "DartsExport"
+
 class DartsExportRepository @Inject constructor(
     @ApplicationContext private val context: Context,
     private val database: DartsDatabase,
@@ -41,13 +44,9 @@ class DartsExportRepository @Inject constructor(
 
     fun getAllPlayers(): Flow<List<Player>> = playerDao.getAllPlayers()
 
-    /**
-     * Builds a self-contained ecosystem package.
-     * Added [excludeAttachments] to keep data small enough for QR codes when needed.
-     */
     suspend fun getExportPayloadForPlayer(
         playerId: Int,
-        excludeAttachments: Boolean = false // Added flag here
+        excludeAttachments: Boolean = false
     ): PlayerExportPayload {
         val primaryPlayer = playerDao.getPlayerById(playerId)
             ?: throw IllegalArgumentException("Player with ID $playerId not found.")
@@ -83,11 +82,11 @@ class DartsExportRepository @Inject constructor(
 
         val attachments = mutableListOf<MomentAttachment>()
 
-        // Only compile binary payloads if we aren't prepping a tight QR stream
+        // Media is only packed when attachments are wanted.
         if (!excludeAttachments) {
-            // A) Pack Player Avatars safely
+            // A) Player avatars
             players.forEach { player ->
-                if (!player.avatar.isNullOrBlank()) {
+                if (player.avatar.isNotBlank()) {
                     val base64Avatar = encodeFileToBase64(player.avatar)
                     if (base64Avatar != null) {
                         attachments.add(
@@ -102,7 +101,7 @@ class DartsExportRepository @Inject constructor(
                 }
             }
 
-            // B) Pack Moment Photos and Audio Clips
+            // B) Moment photos and audio clips
             moments.forEach { moment ->
                 if (moment.type == MomentType.PHOTO || moment.type == MomentType.AUDIO) {
                     val base64String = encodeFileToBase64(moment.contentValue)
@@ -136,19 +135,7 @@ class DartsExportRepository @Inject constructor(
         )
     }
 
-    /**
-     * Commits the incoming data graph.
-     *
-     * The payload carries the *sending* device's primary keys, which almost always
-     * collide with local ones (both devices number from 1). Reusing them made
-     * `insertBattle` fail with a UNIQUE constraint violation, and would have bound
-     * imported games to unrelated local battles had it not. So every row is inserted
-     * with id = 0 to get a fresh local id, and child references are translated through
-     * old → new maps built as we go.
-     *
-     * The whole graph goes in one transaction: a failure half-way used to leave
-     * orphaned players behind.
-     */
+
     suspend fun importPayload(payload: PlayerExportPayload) {
         // Decode media to disk *before* opening the transaction — base64 decoding of
         // photos would otherwise hold the write lock for its whole duration.
@@ -267,7 +254,7 @@ class DartsExportRepository @Inject constructor(
                 }
             }
         } catch (e: Exception) {
-            println("DEBUG_MEDIA_ERROR: Failed to encode media path: $uriString. Error: ${e.localizedMessage}")
+            Log.w(TAG, "Failed to encode media file: $uriString", e)
             null
         }
     }
@@ -286,16 +273,16 @@ class DartsExportRepository @Inject constructor(
             }
             targetFile
         } catch (e: Exception) {
-            e.printStackTrace()
+            Log.w(TAG, "Failed to save attachment $fileName", e)
             null
         }
     }
 
     // -------------------------------------------------------
-    // TRANSIT DUAL-CHANNEL ROUTING
+    // SERIALIZATION (JSON → GZIP → Base64)
     // -------------------------------------------------------
 
-    // Default flag is false: File sharing remains 100% complete with full media assets
+    /** Full export, including media, used for .darts files and Nearby transfers. */
     suspend fun exportPlayerToJson(playerId: Int, excludeAttachments: Boolean = false): String {
         return gson.toJson(getExportPayloadForPlayer(playerId, excludeAttachments))
     }
@@ -309,7 +296,7 @@ class DartsExportRepository @Inject constructor(
         importPayload(payload)
     }
 
-    // CRITICAL QR FIX: Forces excludeAttachments to true to drop high-density media blobs
+    /** Compact export without media, used for plain-text sharing. */
     suspend fun exportPlayerToQrString(playerId: Int): String {
         val json = exportPlayerToJson(playerId, excludeAttachments = true)
         return compressToBase64(json)

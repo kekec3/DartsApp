@@ -1,6 +1,7 @@
 package com.example.darts.ui.screens.score_entry
 
 import android.Manifest
+import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.*
@@ -21,7 +22,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import com.example.darts.engine.DartThrow
+import com.example.darts.ui.theme.BlackSurface
 import com.example.darts.ui.theme.LimePrimary
 import com.example.darts.ui.theme.TextSecondary
 import com.example.darts.utils.CommandParser
@@ -29,7 +32,7 @@ import com.example.darts.utils.VoiceInputManager
 import com.example.darts.utils.VoiceStatus
 
 @Composable
-fun VoiceRecognitionScreen(
+fun VoiceEntry(
     onDartAdded: (DartThrow) -> Unit,
     onUndo: () -> Unit,
     onSubmit: () -> Unit,
@@ -51,7 +54,12 @@ fun VoiceRecognitionScreen(
         }
     }
 
-    var hasPermission by remember { mutableStateOf(false) }
+    var hasPermission by remember {
+        mutableStateOf(
+            ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+                PackageManager.PERMISSION_GRANTED
+        )
+    }
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { isGranted ->
@@ -75,7 +83,6 @@ fun VoiceRecognitionScreen(
         MicPulseButton(
             status = state.status,
             hasError = state.isError,
-            hasPermission = hasPermission,
             onTap = {
                 if (!hasPermission) {
                     permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
@@ -91,7 +98,7 @@ fun VoiceRecognitionScreen(
                 state.status == VoiceStatus.PROCESSING -> "Processing…"
                 else -> "Tap mic to start"
             },
-            color = if (state.isError) Color(0xFFFF5336) else LimePrimary,
+            color = if (state.isError) TripleRed else LimePrimary,
             fontSize = 18.sp,
             fontWeight = FontWeight.Bold
         )
@@ -101,8 +108,8 @@ fun VoiceRecognitionScreen(
         }
 
         if (state.feedback.isNotEmpty()) {
-            Surface(shape = RoundedCornerShape(20.dp), color = (if (state.isError) Color(0xFFFF5336) else LimePrimary).copy(alpha = 0.12f)) {
-                Text(state.feedback, color = if (state.isError) Color(0xFFFF5336) else LimePrimary, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp))
+            Surface(shape = RoundedCornerShape(20.dp), color = (if (state.isError) TripleRed else LimePrimary).copy(alpha = 0.12f)) {
+                Text(state.feedback, color = if (state.isError) TripleRed else LimePrimary, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp))
             }
         }
 
@@ -112,14 +119,14 @@ fun VoiceRecognitionScreen(
 }
 
 @Composable
-private fun MicPulseButton(status: VoiceStatus, hasError: Boolean, hasPermission: Boolean, onTap: () -> Unit) {
+private fun MicPulseButton(status: VoiceStatus, hasError: Boolean, onTap: () -> Unit) {
     val isListening = status == VoiceStatus.LISTENING
     val pulse by rememberInfiniteTransition(label = "pulse").animateFloat(1f, 1.18f, infiniteRepeatable(tween(700, easing = EaseInOut), RepeatMode.Reverse))
-    val ringColor = when { hasError -> Color(0xFFFF5336); isListening -> LimePrimary; else -> LimePrimary.copy(alpha = 0.4f) }
+    val ringColor = when { hasError -> TripleRed; isListening -> LimePrimary; else -> LimePrimary.copy(alpha = 0.4f) }
 
     Box(contentAlignment = Alignment.Center) {
         if (isListening) Box(modifier = Modifier.size(120.dp).scale(pulse).border(2.dp, ringColor.copy(alpha = 0.35f), CircleShape))
-        Surface(modifier = Modifier.size(96.dp), shape = CircleShape, color = if (isListening) LimePrimary.copy(alpha = 0.15f) else Color(0xFF1A201B), onClick = onTap) {
+        Surface(modifier = Modifier.size(96.dp), shape = CircleShape, color = if (isListening) LimePrimary.copy(alpha = 0.15f) else BlackSurface, onClick = onTap) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(Icons.Default.Mic, "Mic", tint = ringColor, modifier = Modifier.size(48.dp))
             }
@@ -129,7 +136,7 @@ private fun MicPulseButton(status: VoiceStatus, hasError: Boolean, hasPermission
 
 @Composable
 private fun CommandReference() {
-    Surface(shape = RoundedCornerShape(14.dp), color = Color(0xFF1A201B)) {
+    Surface(shape = RoundedCornerShape(14.dp), color = BlackSurface) {
         Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             ReferenceRow("\"Twenty\"", "→ 20"); ReferenceRow("\"Double 16\"", "→ D16"); ReferenceRow("\"Triple 20\"", "→ T20"); ReferenceRow("\"Undo\"", "→ Undo")
         }

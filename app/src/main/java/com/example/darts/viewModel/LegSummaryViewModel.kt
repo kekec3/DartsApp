@@ -1,14 +1,15 @@
 package com.example.darts.viewModel
 
-import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.darts.db.entities.PlayerLegStats
 import com.example.darts.db.repositories.GameRepository
 import com.example.darts.db.repositories.PlayerRepository
 import com.example.darts.db.repositories.StatRepository
+import com.example.darts.engine.GameMode
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -36,13 +37,11 @@ class LegSummaryViewModel @Inject constructor(
     val uiState = _uiState.asStateFlow()
 
     fun load(gameId: Int, legNumber: Int) {
-        Log.d("LEG_VM", "Loading game=$gameId leg=$legNumber")
         viewModelScope.launch {
             val rows = statRepository.getLegStats(gameId, legNumber)
             if (rows.isEmpty()) return@launch
 
-            val game = gameRepository.getGameById(gameId)?.type ?: "x01"
-            val mode = if (game.lowercase() == "cricket") GameMode.CRICKET else GameMode.X01
+            val mode = GameMode.fromType(gameRepository.getGameById(gameId)?.type)
 
             val playerStatsList = rows.mapNotNull { stat ->
                 val player = playerRepository.getPlayerById(stat.playerId)
@@ -66,7 +65,6 @@ class LegSummaryViewModel @Inject constructor(
                 gameMode = mode,
                 winnerName = winner
             )
-            Log.d("LEG_VM", "Found ${rows.size} rows, mode=$mode")
         }
     }
 }

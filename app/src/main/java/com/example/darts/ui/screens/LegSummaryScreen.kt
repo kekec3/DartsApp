@@ -1,5 +1,7 @@
 package com.example.darts.ui.screens
 
+import com.example.darts.ui.theme.AccentGreen
+import com.example.darts.ui.theme.DividerColor
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -26,7 +28,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.example.darts.db.entities.PlayerLegStats
-import com.example.darts.viewModel.GameMode
+import com.example.darts.engine.GameMode
+import com.example.darts.ui.components.StatTile
 import com.example.darts.viewModel.LegPlayerStat
 import com.example.darts.viewModel.LegSummaryViewModel
 
@@ -45,7 +48,6 @@ fun LegSummaryScreen(
     }
 
     val state by viewModel.uiState.collectAsState()
-    val isCricket = state.gameMode == GameMode.CRICKET
     var showExitDialog by remember { mutableStateOf(false) }
 
     BackHandler {
@@ -75,7 +77,7 @@ fun LegSummaryScreen(
                         onBack()
                     }
                 ) {
-                    Text("Yes", color = Color(0xFF76B947), fontWeight = FontWeight.Bold)
+                    Text("Yes", color = AccentGreen, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
@@ -128,7 +130,7 @@ fun LegSummaryScreen(
                                 imageVector = Icons.Default.EmojiEvents,
                                 contentDescription = "Leg Winner",
                                 modifier = Modifier.size(36.dp),
-                                tint = Color(0xFF76B947)
+                                tint = AccentGreen
                             )
                         }
                     }
@@ -142,7 +144,7 @@ fun LegSummaryScreen(
                         modifier = Modifier.fillMaxWidth()
                     )
                     Text(
-                        text = if (isCricket) "Cricket" else "X01",
+                        text = state.gameMode.displayName,
                         color = Color.Gray,
                         fontSize = 14.sp,
                         textAlign = TextAlign.Center,
@@ -161,7 +163,7 @@ fun LegSummaryScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 items(state.players) { playerStat ->
-                    LegPlayerCard(playerStat = playerStat, isCricket = isCricket)
+                    LegPlayerCard(playerStat = playerStat, mode = state.gameMode)
                 }
             }
 
@@ -174,7 +176,7 @@ fun LegSummaryScreen(
                     .height(56.dp)
                     .padding(bottom = 8.dp),
                 shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF76B947))
+                colors = ButtonDefaults.buttonColors(containerColor = AccentGreen)
             ) {
                 Text("CONTINUE", color = Color.Black, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
             }
@@ -183,9 +185,9 @@ fun LegSummaryScreen(
 }
 
 @Composable
-fun LegPlayerCard(
+private fun LegPlayerCard(
     playerStat: LegPlayerStat,
-    isCricket: Boolean
+    mode: GameMode
 ) {
     val stats = playerStat.stats
     val isWinner = playerStat.won
@@ -207,12 +209,12 @@ fun LegPlayerCard(
                     text = playerStat.playerName,
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold,
-                    color = if (isWinner) Color(0xFF76B947) else Color.White
+                    color = if (isWinner) AccentGreen else Color.White
                 )
                 if (isWinner) {
                     Surface(
                         shape = RoundedCornerShape(8.dp),
-                        color = Color(0xFF76B947)
+                        color = AccentGreen
                     ) {
                         Text(
                             text = "WINNER",
@@ -227,11 +229,11 @@ fun LegPlayerCard(
 
             HorizontalDivider(
                 modifier = Modifier.padding(vertical = 10.dp),
-                color = Color(0xFF2A2F2A)
+                color = DividerColor
             )
 
-            if (isCricket) {
-                Row(
+            when (mode) {
+                GameMode.CRICKET -> Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
@@ -239,8 +241,13 @@ fun LegPlayerCard(
                     StatTile(label = "Darts Thrown", value = "${stats.dartsThrown}")
                     StatTile(label = "Points", value = "${stats.totalScored}")
                 }
-            } else {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                GameMode.HALVE_IT -> Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    StatTile(label = "Points", value = "${stats.totalScored}")
+                }
+                GameMode.X01 -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
@@ -261,14 +268,6 @@ fun LegPlayerCard(
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun StatTile(label: String, value: String) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(text = label, fontSize = 11.sp, color = Color.Gray)
-        Text(text = value, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.White)
     }
 }
 

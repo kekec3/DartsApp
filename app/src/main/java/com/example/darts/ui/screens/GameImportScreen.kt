@@ -2,44 +2,61 @@ package com.example.darts.ui.screens
 
 import android.Manifest
 import android.content.pm.PackageManager
-import android.util.Log
 import android.widget.Toast
-import androidx.camera.core.CameraSelector
-import androidx.camera.core.ExperimentalGetImage
-import androidx.camera.core.ImageAnalysis
-import androidx.camera.core.Preview
-import androidx.camera.lifecycle.ProcessCameraProvider
-import androidx.camera.view.PreviewView
+import androidx.activity.compose.LocalActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.filled.FileDownload
-import androidx.compose.material.icons.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.filled.QrCodeScanner
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import com.example.darts.ui.components.QrCameraScanner
+import com.example.darts.ui.theme.AccentGreen
 import com.example.darts.viewModel.GameImportViewModel
 import com.example.darts.viewModel.ImportUiEvent
-import com.google.mlkit.vision.barcode.BarcodeScanner
-import com.google.mlkit.vision.barcode.BarcodeScannerOptions
-import com.google.mlkit.vision.barcode.BarcodeScanning
-import com.google.mlkit.vision.barcode.common.Barcode
-import com.google.mlkit.vision.common.InputImage
 import kotlinx.coroutines.flow.collectLatest
-import java.util.concurrent.atomic.AtomicBoolean
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -49,15 +66,33 @@ fun GameImportScreen(
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
-    val lifecycleOwner = LocalLifecycleOwner.current
+    val activity = LocalActivity.current
     val uiState by viewModel.uiState.collectAsState()
 
     var showScanner by remember { mutableStateOf(false) }
 
-    val filePickerLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
-        contract = androidx.activity.result.contract.ActivityResultContracts.GetContent()
+    val filePickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
     ) { uri ->
         uri?.let { viewModel.processIncomingFileUri(context, it) }
+    }
+
+    val cameraPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            showScanner = true
+        } else {
+            Toast.makeText(context, "Camera permission is required to scan QR codes", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    // The view model is activity-scoped: drop the staged import and stop Nearby when the
+    // screen is left, but keep them across a configuration change.
+    DisposableEffect(viewModel) {
+        onDispose {
+            if (activity?.isChangingConfigurations != true) viewModel.clearImportSelection()
+        }
     }
 
     LaunchedEffect(Unit) {
@@ -100,7 +135,7 @@ fun GameImportScreen(
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(
-                            Icons.Default.KeyboardArrowLeft,
+                            Icons.AutoMirrored.Filled.KeyboardArrowLeft,
                             contentDescription = "Back",
                             tint = Color.White
                         )
@@ -132,7 +167,7 @@ fun GameImportScreen(
                             Icon(
                                 Icons.Default.QrCodeScanner,
                                 contentDescription = null,
-                                tint = Color(0xFF76B947),
+                                tint = AccentGreen,
                                 modifier = Modifier.size(56.dp)
                             )
 
@@ -154,19 +189,19 @@ fun GameImportScreen(
                             Spacer(Modifier.height(16.dp))
 
                             Button(
-
                                 onClick = {
-                                    if (ContextCompat.checkSelfPermission(
-                                            context,
-                                            Manifest.permission.CAMERA
-                                        ) != PackageManager.PERMISSION_GRANTED
-                                    ) {
-                                        Toast.makeText(context, "Camera permission required", Toast.LENGTH_SHORT).show()
-                                        return@Button
+                                    val hasCameraPermission = ContextCompat.checkSelfPermission(
+                                        context,
+                                        Manifest.permission.CAMERA
+                                    ) == PackageManager.PERMISSION_GRANTED
+                                    if (hasCameraPermission) {
+                                        showScanner = true
+                                    } else {
+                                        cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
                                     }
-                                    showScanner = true },
+                                },
                                 colors = ButtonDefaults.buttonColors(
-                                    containerColor = Color(0xFF76B947)
+                                    containerColor = AccentGreen
                                 )
                             ) {
                                 Text("Scan QR", color = Color.Black)
@@ -193,7 +228,7 @@ fun GameImportScreen(
                             Icon(
                                 Icons.Default.FileDownload,
                                 contentDescription = null,
-                                tint = Color(0xFF76B947)
+                                tint = AccentGreen
                             )
 
                             Spacer(Modifier.width(16.dp))
@@ -242,12 +277,12 @@ fun GameImportScreen(
                 Spacer(Modifier.weight(1f))
 
                 if (uiState.isProcessing) {
-                    CircularProgressIndicator(color = Color(0xFF76B947))
+                    CircularProgressIndicator(color = AccentGreen)
                     Spacer(Modifier.height(12.dp))
                 }
 
-                if (uiState.errorMessage != null) {
-                    Text(uiState.errorMessage!!, color = Color.Red)
+                uiState.errorMessage?.let { message ->
+                    Text(message, color = Color.Red)
                 }
 
                 Button(
@@ -257,7 +292,7 @@ fun GameImportScreen(
                         .fillMaxWidth()
                         .height(60.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = Color(0xFF76B947),
+                        containerColor = AccentGreen,
                         disabledContainerColor = Color.DarkGray
                     )
                 ) {
@@ -270,116 +305,10 @@ fun GameImportScreen(
             QrCameraScanner(
                 onResult = { scannedToken ->
                     showScanner = false
-                    // This now triggers Nearby Discovery instead of the old HTTP logic
                     viewModel.processQrCodeScanResult(context, scannedToken)
                 },
                 onClose = { showScanner = false }
             )
         }
     }
-}
-
-@androidx.annotation.OptIn(ExperimentalGetImage::class)
-@Composable
-fun QrCameraScanner(
-    onResult: (String) -> Unit,
-    onClose: () -> Unit
-) {
-    val context = LocalContext.current
-    val lifecycleOwner = LocalLifecycleOwner.current
-
-    // A QR code sits in front of the lens for many frames, so the analyzer fires
-    // repeatedly for the same code. Deliver only the first hit: a second delivery
-    // restarts Nearby discovery and fails with STATUS_ALREADY_DISCOVERED (8002).
-    val hasDelivered = remember { AtomicBoolean(false) }
-
-    // The camera is bound to the screen lifecycle, so it keeps analysing frames after
-    // this composable leaves composition unless we unbind it explicitly.
-    val boundProvider = remember { mutableStateOf<ProcessCameraProvider?>(null) }
-    val boundScanner = remember { mutableStateOf<BarcodeScanner?>(null) }
-
-    DisposableEffect(Unit) {
-        onDispose {
-            boundProvider.value?.unbindAll()
-            boundScanner.value?.close()
-            boundProvider.value = null
-            boundScanner.value = null
-        }
-    }
-
-    AndroidView(
-        modifier = Modifier.fillMaxSize(),
-        factory = { ctx ->
-
-            val previewView = PreviewView(ctx)
-
-            val cameraProviderFuture = ProcessCameraProvider.getInstance(ctx)
-
-            cameraProviderFuture.addListener({
-
-                val cameraProvider = cameraProviderFuture.get()
-
-                val preview = Preview.Builder().build()
-
-                val cameraSelector = CameraSelector.DEFAULT_BACK_CAMERA
-
-                preview.setSurfaceProvider(previewView.surfaceProvider)
-
-                val options = BarcodeScannerOptions.Builder()
-                    .setBarcodeFormats(Barcode.FORMAT_QR_CODE)
-                    .build()
-
-                val scanner = BarcodeScanning.getClient(options)
-
-                val analysis = ImageAnalysis.Builder()
-                    .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
-                    .build()
-
-                analysis.setAnalyzer(
-                    ContextCompat.getMainExecutor(ctx)
-                ) { imageProxy ->
-
-                    val mediaImage = imageProxy.image
-                    if (mediaImage != null) {
-
-                        val image = InputImage.fromMediaImage(
-                            mediaImage,
-                            imageProxy.imageInfo.rotationDegrees
-                        )
-
-                        scanner.process(image)
-                            .addOnSuccessListener { barcodes ->
-                                val value = barcodes.firstOrNull()?.rawValue
-                                if (!value.isNullOrEmpty() && hasDelivered.compareAndSet(false, true)) {
-                                    onResult(value)
-                                }
-                            }
-                            .addOnCompleteListener {
-                                imageProxy.close()
-                            }
-                    } else {
-                        imageProxy.close()
-                    }
-                }
-
-                try {
-                    cameraProvider.unbindAll()
-                    cameraProvider.bindToLifecycle(
-                        lifecycleOwner,
-                        cameraSelector,
-                        preview,
-                        analysis
-                    )
-                    boundProvider.value = cameraProvider
-                    boundScanner.value = scanner
-                } catch (e: Exception) {
-                    Log.e("QR", "Camera bind failed", e)
-                    scanner.close()
-                }
-
-            }, ContextCompat.getMainExecutor(ctx))
-
-            previewView
-        }
-    )
 }

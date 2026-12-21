@@ -1,11 +1,9 @@
 package com.example.darts.db.repositories
 
-import com.example.darts.db.dao.StatDao
+import com.example.darts.db.daos.StatDao
 import com.example.darts.db.entities.PlayerCareerStats
 import com.example.darts.db.entities.PlayerLegStats
-import com.example.darts.viewModel.states.PlayerStateX01
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -15,19 +13,17 @@ class StatRepository @Inject constructor(
 ) {
     // ── Leg stats ─────────────────────────────────────────────────────────
 
-    /**
-     * Convert a list of [PlayerStateX01] snapshots (from [GameState.completedLegStats])
-     * into [PlayerLegStats] rows and persist them.
-     *
-     * Returns the saved rows so the caller can immediately forward them to
-     * [updateCareerStats] without a redundant DB read.
-     *
-     * @param winnerIndex index into [playerStates] identifying who won the leg
-     */
+    /** Saves the rows of one leg, replacing any rows saved earlier for the same leg. */
     suspend fun saveLegStats(rows: List<PlayerLegStats>): List<PlayerLegStats> {
-        statDao.insertLegStats(rows)
+        rows.groupBy { it.gameId to it.legNumber }.forEach { (key, legRows) ->
+            statDao.replaceLegStats(key.first, key.second, legRows)
+        }
         return rows
     }
+
+    /** Removes a leg's rows, e.g. when the leg is undone and is in progress again. */
+    suspend fun deleteLegStats(gameId: Int, legNumber: Int) =
+        statDao.deleteLegStats(gameId, legNumber)
 
     suspend fun getLegStats(gameId: Int, legNumber: Int): List<PlayerLegStats> =
         statDao.getLegStats(gameId, legNumber)
@@ -35,33 +31,28 @@ class StatRepository @Inject constructor(
     suspend fun getMatchStats(gameId: Int): List<PlayerLegStats> =
         statDao.getAllLegStatsForGame(gameId)
 
-    /**
-     * All legs for a player in chronological order.
-     * Emits on every new leg completion — ideal for a live trend chart.
-     */
-    fun observeLegStatsForPlayer(playerId: Int): Flow<List<PlayerLegStats>> =
-        statDao.observeLegStatsForPlayer(playerId)
+    fun observeX01LegStatsForPlayer(playerId: Int): Flow<List<PlayerLegStats>> =
+        statDao.observeX01LegStatsForPlayer(playerId)
 
     // ── Career stats ──────────────────────────────────────────────────────
 
     /**
-     * Add a completed leg's stats into each player's lifetime totals.
-     *
-     * Call this once per leg, passing the rows returned from [saveLegStats].
-     * Set [isMatchEnd] = true only on the last leg of the match.
-     *
-     * @param matchWinnerId idPlayer of the match winner (used only when [isMatchEnd] = true)
+     * Adds legs to the players' career totals. When [isMatchEnd] is true, each player is
+     * also counted once as having played (and maybe won) the match, however many of their
+     * legs are in [legStats].
      */
     suspend fun updateCareerStats(
         legStats: List<PlayerLegStats>,
         isMatchEnd: Boolean,
         matchWinnerId: Int? = null,
     ) {
+        val matchCounted = mutableSetOf<Int>()
         legStats.forEach { leg ->
-            val isMatchWinner = isMatchEnd && leg.playerId == matchWinnerId
+            val countMatch = isMatchEnd && matchCounted.add(leg.playerId)
+            val isMatchWinner = countMatch && leg.playerId == matchWinnerId
             statDao.upsertCareerStats(leg.playerId) { existing ->
                 existing.copy(
-                    matchesPlayed = existing.matchesPlayed + if (isMatchEnd) 1 else 0,
+                    matchesPlayed = existing.matchesPlayed + if (countMatch) 1 else 0,
                     matchesWon = existing.matchesWon + if (isMatchWinner) 1 else 0,
                     legsPlayed = existing.legsPlayed + 1,
                     legsWon = existing.legsWon + if (leg.won) 1 else 0,

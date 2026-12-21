@@ -2,14 +2,12 @@ package com.example.darts.viewModel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.darts.db.repositories.BattleRepository
 import com.example.darts.db.repositories.GameRepository
 import com.example.darts.db.repositories.PlayerRepository
 import com.example.darts.db.repositories.StatRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -29,7 +27,6 @@ data class BattleSummaryUiState(
 
 @HiltViewModel
 class BattleSummaryViewModel @Inject constructor(
-    private val battleRepository: BattleRepository,
     private val gameRepository: GameRepository,
     private val statRepository: StatRepository,
     private val playerRepository: PlayerRepository
@@ -40,7 +37,6 @@ class BattleSummaryViewModel @Inject constructor(
 
     fun load(battleId: Int) {
         viewModelScope.launch {
-            // Collect the games Flow from repository
             gameRepository.getGamesByBattle(battleId).collect { games ->
                 if (games.isEmpty()) {
                     _uiState.value = BattleSummaryUiState()

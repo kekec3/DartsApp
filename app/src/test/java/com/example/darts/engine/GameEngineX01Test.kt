@@ -1,8 +1,6 @@
 package com.example.darts.engine
 
 import com.example.darts.db.entities.Player
-import com.example.darts.viewModel.states.GameState
-import com.example.darts.viewModel.states.PlayerStateX01
 import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
@@ -389,19 +387,19 @@ class GameEngineX01Test {
     }
 
     @Test
-    fun `match finishes when player wins majority of legs`() {
+    fun `match finishes when player wins target number of legs`() {
         val players = listOf(
             PlayerStateX01(player1),
             PlayerStateX01(player2),
         )
-        val engine = GameEngineX01(players, target = 40, doubleOut = true, maxLegs = 3)
+        val engine = GameEngineX01(players, target = 40, doubleOut = true, targetLegs = 2)
 
         // Leg 1: Player 1 wins
         engine.submitTurn(turnOf(20 to 2))
-        // Leg 2: Both players reset to 40. Player 2's turn (currPlayer=1).
-        engine.submitTurn(turnOf(20 to 2)) // Player 2 wins leg 2
-        // Leg 3: Player 1's turn (currPlayer=0).
-        engine.submitTurn(turnOf(20 to 2)) // Player 1 wins leg 3
+        // Leg 2: Player 2 wins leg 2
+        engine.submitTurn(turnOf(20 to 2))
+        // Leg 3: Player 1 wins leg 3 (reaches 2 legs total)
+        engine.submitTurn(turnOf(20 to 2))
 
         val state = engine.getState()
         assertTrue(state.isFinished)
@@ -414,7 +412,7 @@ class GameEngineX01Test {
             PlayerStateX01(player1),
             PlayerStateX01(player2),
         )
-        val engine = GameEngineX01(players, target = 40, doubleOut = false, maxLegs = 5)
+        val engine = GameEngineX01(players, target = 40, doubleOut = false, targetLegs = 5)
 
         // Leg 1: Player 1 wins
         engine.submitTurn(turnOf(20 to 1, 20 to 1))
@@ -424,12 +422,12 @@ class GameEngineX01Test {
     }
 
     @Test
-    fun `maxLegs of 1 means first leg wins match`() {
+    fun `targetLegs of 1 means first leg wins match`() {
         val players = listOf(
             PlayerStateX01(player1),
             PlayerStateX01(player2),
         )
-        val engine = GameEngineX01(players, target = 40, doubleOut = false, maxLegs = 1)
+        val engine = GameEngineX01(players, target = 40, doubleOut = false, targetLegs = 1)
 
         val state = engine.submitTurn(turnOf(20 to 1, 20 to 1)) // 40 = exact checkout
 
@@ -617,7 +615,7 @@ class GameEngineX01Test {
             PlayerStateX01(player1),
             PlayerStateX01(player2),
         )
-        val engine = GameEngineX01(players, target = 2, doubleOut = true, maxLegs = 1)
+        val engine = GameEngineX01(players, target = 2, doubleOut = true, targetLegs = 1)
 
         engine.submitTurn(turnOf(1 to 2)) // D1 = 2, checkout
 
@@ -692,7 +690,7 @@ class GameEngineX01Test {
             PlayerStateX01(player1),
             PlayerStateX01(player2),
         )
-        val engine = GameEngineX01(players, target = 40, doubleOut = true, maxLegs = 3)
+        val engine = GameEngineX01(players, target = 40, doubleOut = true, targetLegs = 3)
 
         // Leg 1: Player 1 checks out with D20 (1 dart)
         engine.submitTurn(turnOf(20 to 2))

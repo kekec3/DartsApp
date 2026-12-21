@@ -4,15 +4,6 @@ import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.PrimaryKey
 
-/**
- * Running lifetime totals for a player, updated at the end of every leg.
- * Uses playerId as the primary key — one row per player, always upserted.
- *
- * Derived stats (computed in the ViewModel or UI layer, not stored):
- *   • Win rate          = matchesWon / matchesPlayed
- *   • Career average    = (totalScored / totalDartsThrown) * 3
- *   • Checkout %        = checkoutsHit / checkoutsAttempted
- */
 @Entity(
     tableName = "player_career_stats",
     foreignKeys = [
@@ -49,4 +40,15 @@ data class PlayerCareerStats(
     val scores180: Int = 0,
     val scores140Plus: Int = 0,
     val scores100Plus: Int = 0,
-)
+) {
+    // Derived values. Getters without a backing field, so Room doesn't store them as columns
+    // and they are always recomputed from the current totals (also after copy()).
+    val threeDartAverage: Float
+        get() = if (totalDartsThrown > 0) totalScored.toFloat() / totalDartsThrown * 3 else 0f
+
+    val winRatePercent: Float
+        get() = if (matchesPlayed > 0) matchesWon * 100f / matchesPlayed else 0f
+
+    val checkoutPercent: Float
+        get() = if (checkoutsAttempted > 0) checkoutsHit * 100f / checkoutsAttempted else 0f
+}

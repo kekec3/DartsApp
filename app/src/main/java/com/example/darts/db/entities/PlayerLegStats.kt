@@ -51,7 +51,7 @@ data class PlayerLegStats(
     // Scoring
     val dartsThrown: Int,
     val totalScored: Int,
-    val average: Float,         // (totalScored / dartsThrown) * 3 -> 3-dart average // (totalMarks / dartsThrown) * 3 -> MPR
+    val average: Float,         // X01: 3-dart average; Cricket: MPR (marks per round)
 
     // Checkout
     val checkoutAttempts: Int,

@@ -1,11 +1,12 @@
-package com.example.darts.repository
+package com.example.darts.db.repositories
 
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.core.content.edit
+import com.example.darts.engine.GameMode
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
-import androidx.core.content.edit
 
 @Singleton
 class SettingsRepository @Inject constructor(
@@ -26,11 +27,11 @@ class SettingsRepository @Inject constructor(
         private const val KEY_TRACK_LOCATION = "pref_track_location"
     }
 
-    fun getGameType(): String = prefs.getString(KEY_GAME_TYPE, "x01") ?: "x01"
-    fun setGameType(type: String) = prefs.edit { putString(KEY_GAME_TYPE, type) }
+    fun getGameMode(): GameMode = GameMode.fromType(prefs.getString(KEY_GAME_TYPE, null))
+    fun setGameMode(mode: GameMode) = prefs.edit { putString(KEY_GAME_TYPE, mode.typeKey) }
 
     fun getStartingScore(): String = prefs.getString(KEY_STARTING_SCORE, "501") ?: "501"
-    fun setStartingScore(score: String) = prefs.edit { putString(KEY_STARTING_SCORE, score)}
+    fun setStartingScore(score: String) = prefs.edit { putString(KEY_STARTING_SCORE, score) }
 
     fun getLegs(): Int = prefs.getInt(KEY_LEGS, 3)
     fun setLegs(legs: Int) = prefs.edit { putInt(KEY_LEGS, legs) }
@@ -45,23 +46,13 @@ class SettingsRepository @Inject constructor(
     fun setCutThroat(cutThroat: Boolean) = prefs.edit { putBoolean(KEY_CUT_THROAT, cutThroat) }
 
     fun getStartingPlayerDefault(): String = prefs.getString(KEY_STARTING_PLAYER_DEFAULT, "Random") ?: "Random"
-    fun setStartingPlayerDefault(value: String) = prefs.edit {
-        putString(
-            KEY_STARTING_PLAYER_DEFAULT,
-            value
-        )
-    }
+    fun setStartingPlayerDefault(value: String) = prefs.edit { putString(KEY_STARTING_PLAYER_DEFAULT, value) }
 
     fun isSoundEffects(): Boolean = prefs.getBoolean(KEY_SOUND_EFFECTS, true)
     fun setSoundEffects(enabled: Boolean) = prefs.edit { putBoolean(KEY_SOUND_EFFECTS, enabled) }
 
     fun isShowSuggestions(): Boolean = prefs.getBoolean(KEY_SHOW_SUGGESTIONS, true)
-    fun setShowSuggestions(enabled: Boolean) = prefs.edit {
-        putBoolean(
-            KEY_SHOW_SUGGESTIONS,
-            enabled
-        )
-    }
+    fun setShowSuggestions(enabled: Boolean) = prefs.edit { putBoolean(KEY_SHOW_SUGGESTIONS, enabled) }
 
     fun isTrackLocation(): Boolean = prefs.getBoolean(KEY_TRACK_LOCATION, false)
     fun setTrackLocation(enabled: Boolean) = prefs.edit { putBoolean(KEY_TRACK_LOCATION, enabled) }

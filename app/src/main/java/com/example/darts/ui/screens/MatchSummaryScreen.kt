@@ -1,5 +1,7 @@
 package com.example.darts.ui.screens
 
+import com.example.darts.ui.theme.AccentGreen
+import com.example.darts.ui.theme.DividerColor
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -23,7 +25,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import com.example.darts.viewModel.GameMode
+import com.example.darts.engine.GameMode
+import com.example.darts.ui.components.StatTile
 import com.example.darts.viewModel.MatchPlayerStats
 import com.example.darts.viewModel.MatchSummaryViewModel
 
@@ -41,7 +44,6 @@ fun MatchSummaryScreen(
     }
 
     val state by viewModel.uiState.collectAsState()
-    val isCricket = state.gameMode == GameMode.CRICKET
     val winner = state.players.firstOrNull()
 
     BackHandler {
@@ -65,11 +67,7 @@ fun MatchSummaryScreen(
                 }
             },
             colors = TopAppBarDefaults.topAppBarColors(
-                containerColor = MaterialTheme.colorScheme.background,
-                scrolledContainerColor = Color.Unspecified,
-                navigationIconContentColor = Color.Unspecified,
-                titleContentColor = Color.Unspecified,
-                actionIconContentColor = Color.Unspecified
+                containerColor = MaterialTheme.colorScheme.background
             )
         )
 
@@ -92,7 +90,7 @@ fun MatchSummaryScreen(
                         imageVector = Icons.Default.Star,
                         contentDescription = "Winner",
                         modifier = Modifier.size(50.dp),
-                        tint = Color(0xFF76B947)
+                        tint = AccentGreen
                     )
                 }
             }
@@ -100,14 +98,14 @@ fun MatchSummaryScreen(
             Spacer(modifier = Modifier.height(16.dp))
 
             Text(
-                text = "${winner?.playerName ?: "Player"} Wins!",
+                text = winner?.let { "${it.playerName} Wins!" } ?: "",
                 fontSize = 28.sp,
                 fontWeight = FontWeight.ExtraBold,
                 color = Color.White
             )
 
             Text(
-                text = if (isCricket) "Cricket Match Summary" else "X01 Match Summary",
+                text = "${state.gameMode.displayName} Match Summary",
                 fontSize = 14.sp,
                 color = Color.Gray,
                 modifier = Modifier.padding(top = 4.dp, bottom = 20.dp)
@@ -118,11 +116,11 @@ fun MatchSummaryScreen(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                itemsIndexed(state.players) { index, playerStats ->
+                itemsIndexed(state.players, key = { _, it -> it.playerId }) { index, playerStats ->
                     MatchPlayerCard(
                         rank = index + 1,
                         playerStats = playerStats,
-                        isCricket = isCricket
+                        mode = state.gameMode
                     )
                 }
             }
@@ -136,7 +134,7 @@ fun MatchSummaryScreen(
                     .height(56.dp)
                     .padding(bottom = 8.dp),
                 shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF76B947))
+                colors = ButtonDefaults.buttonColors(containerColor = AccentGreen)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.Home, contentDescription = null, tint = Color.Black)
@@ -154,13 +152,13 @@ fun MatchSummaryScreen(
 }
 
 @Composable
-fun MatchPlayerCard(
+private fun MatchPlayerCard(
     rank: Int,
     playerStats: MatchPlayerStats,
-    isCricket: Boolean
+    mode: GameMode
 ) {
     val rankColor = when (rank) {
-        1 -> Color(0xFF76B947)
+        1 -> AccentGreen
         2 -> Color(0xFFC0C0C0)
         3 -> Color(0xFFCD7F32)
         else -> Color.White
@@ -211,19 +209,25 @@ fun MatchPlayerCard(
 
             HorizontalDivider(
                 modifier = Modifier.padding(vertical = 10.dp),
-                color = Color(0xFF2A2F2A)
+                color = DividerColor
             )
 
-            if (isCricket) {
-                Row(
+            when (mode) {
+                GameMode.CRICKET -> Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceAround
                 ) {
                     MatchStatTile(label = "MPR", value = "%.2f".format(playerStats.average))
                     MatchStatTile(label = "Legs Won", value = "${playerStats.legsWon}")
                 }
-            } else {
-                Row(
+                GameMode.HALVE_IT -> Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceAround
+                ) {
+                    MatchStatTile(label = "Points", value = "${playerStats.totalScored}")
+                    MatchStatTile(label = "Legs Won", value = "${playerStats.legsWon}")
+                }
+                GameMode.X01 -> Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
@@ -238,9 +242,4 @@ fun MatchPlayerCard(
 }
 
 @Composable
-private fun MatchStatTile(label: String, value: String) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(text = label, fontSize = 11.sp, color = Color.Gray)
-        Text(text = value, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.White)
-    }
-}
+private fun MatchStatTile(label: String, value: String) = StatTile(label, value, valueSize = 15.sp)

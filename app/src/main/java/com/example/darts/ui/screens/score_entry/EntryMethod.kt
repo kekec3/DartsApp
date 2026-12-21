@@ -8,26 +8,18 @@ import androidx.compose.material.icons.filled.SportsCricket
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.ui.graphics.vector.ImageVector
 
-sealed class EntryMethod(
-    val label: String,
-    val icon: String
-) {
-    object BoardButtons : EntryMethod("Board", "grid_on")
+sealed class EntryMethod(val label: String) {
+    object BoardButtons : EntryMethod("Board")
 
-    object ScoreInput : EntryMethod("Score", "keyboard")
+    object ScoreInput : EntryMethod("Score")
 
-    object Voice : EntryMethod("Voice", "mic")
+    object Voice : EntryMethod("Voice")
 
-    object Camera : EntryMethod("Camera", "videocam")
+    object Camera : EntryMethod("Camera")
 
-    object  Cricket : EntryMethod("Cricket", "sports_cricket")
+    object Cricket : EntryMethod("Cricket")
 }
 
-/**
- * Compose icon for an entry method. Lives next to [EntryMethod] because it is a
- * property of the method, not of any one screen — it was previously duplicated
- * verbatim as a private function in both BoardButtonsScreen.kt and GameScreen.kt.
- */
 internal fun methodIcon(method: EntryMethod): ImageVector = when (method) {
     is EntryMethod.BoardButtons -> Icons.Default.GridOn
     is EntryMethod.ScoreInput   -> Icons.Default.Keyboard

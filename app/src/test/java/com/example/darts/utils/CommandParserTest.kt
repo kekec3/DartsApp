@@ -173,9 +173,8 @@ class CommandParserTest {
     }
 
     @Test
-    fun `outer is parsed as miss due to substring match with out`() {
-        // "outer" contains "out" which is in MISS_WORDS, so it matches as a miss before bull check
-        assertThrow(DartThrow(0, Multiplier.SINGLE), "outer")
+    fun `outer is parsed as outer bull, not as the miss word out`() {
+        assertThrow(DartThrow(25, Multiplier.SINGLE), "outer")
     }
 
     @Test

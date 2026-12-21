@@ -1,8 +1,6 @@
 package com.example.darts.engine
 
 import com.example.darts.db.entities.Player
-import com.example.darts.viewModel.states.CricketNumber
-import com.example.darts.viewModel.states.PlayerStateCricket
 import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
@@ -147,7 +145,7 @@ class GameEngineCricketTest {
         // Player 1 has 20 closed, T20 overflow = 60 points go to opponent
         val p1 = PlayerStateCricket(player1).copy(numbers = numbersWith(20 to 3))
         val players = listOf(p1, PlayerStateCricket(player2))
-        val engine = GameEngineCricket(players, cutTroath = true)
+        val engine = GameEngineCricket(players, cutThroat = true)
 
         engine.submitTurn(turnOf(20 to 3))
 
@@ -163,7 +161,7 @@ class GameEngineCricketTest {
         // Players 2 and 3 both haven't closed 20, so both get 40 each in cutthroat.
         val p1 = PlayerStateCricket(player1).copy(numbers = numbersWith(20 to 3))
         val players = listOf(p1, PlayerStateCricket(player2), PlayerStateCricket(player3))
-        val engine = GameEngineCricket(players, cutTroath = true)
+        val engine = GameEngineCricket(players, cutThroat = true)
 
         engine.submitTurn(turnOf(20 to 2))
 
@@ -226,11 +224,11 @@ class GameEngineCricketTest {
     // ── Match completion ────────────────────────────────────────────────
 
     @Test
-    fun `match is not finished after one leg win in best of 3`() {
+    fun `match is not finished after one leg win in target legs 3`() {
         val allClosed = numbersWith(15 to 3, 16 to 3, 17 to 3, 18 to 3, 19 to 3, 20 to 3, 25 to 3)
         val p1 = PlayerStateCricket(player1).copy(numbers = allClosed)
         val players = listOf(p1, PlayerStateCricket(player2))
-        val engine = GameEngineCricket(players, maxLegs = 3)
+        val engine = GameEngineCricket(players, targetLegs = 3)
 
         val state = engine.submitTurn(turnOf(20 to 1))
 
@@ -247,7 +245,7 @@ class GameEngineCricketTest {
             25 to 2
         ))
         val players = listOf(p1, PlayerStateCricket(player2))
-        val engine = GameEngineCricket(players, maxLegs = 1)
+        val engine = GameEngineCricket(players, targetLegs = 1)
 
         val state = engine.submitTurn(turnOf(25 to 2)) // Close 25 and win match
 
@@ -300,7 +298,7 @@ class GameEngineCricketTest {
             25 to 2
         ))
         val players = listOf(p1, PlayerStateCricket(player2))
-        val engine = GameEngineCricket(players, maxLegs = 3)
+        val engine = GameEngineCricket(players, targetLegs = 3)
 
         engine.submitTurn(turnOf(25 to 2))
         engine.resetGame()
@@ -309,5 +307,34 @@ class GameEngineCricketTest {
         assertEquals(0, state.playerStates[0].score)
         assertEquals(0, state.playerStates[0].legsWon)
         assertEquals(0, state.playerStates[0].numbers[20]?.marks)
+    }
+
+    // ── Per-leg MPR ─────────────────────────────────────────────────────
+
+    @Test
+    fun `leg marks and darts reset when a new leg starts`() {
+        val engine = GameEngineCricket(
+            listOf(PlayerStateCricket(player1), PlayerStateCricket(player2)),
+            targetLegs = 2,
+        )
+        // Alice closes everything in 7 visits while Bob misses.
+        val closing = listOf(20, 19, 18, 17, 16, 15)
+        for (n in closing) {
+            engine.submitTurn(turnOf(n to 3, 0 to 1, 0 to 1))
+            engine.submitTurn(turnOf(0 to 1, 0 to 1, 0 to 1))
+        }
+        val state = engine.submitTurn(turnOf(25 to 2, 25 to 1, 0 to 1))
+
+        assertTrue(state.legJustCompleted)
+        val winnerSnapshot = state.completedLegStats[0]
+        assertEquals(21, winnerSnapshot.legMarks)
+        assertEquals(21, winnerSnapshot.legDartsThrown)
+        assertEquals(3f, winnerSnapshot.legMpr, 0.001f)
+
+        // The new leg starts from zero, while match totals keep counting.
+        val next = state.playerStates[0]
+        assertEquals(0, next.legMarks)
+        assertEquals(0, next.legDartsThrown)
+        assertEquals(21, next.dartsThrown)
     }
 }

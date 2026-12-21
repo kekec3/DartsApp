@@ -1,8 +1,7 @@
-package com.example.darts.db.hilt
+package com.example.darts.di
 
 import android.content.Context
 import com.example.darts.db.DartsDatabase
-import com.example.darts.db.daos.BattleDAO
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -28,7 +27,7 @@ object DatabaseModule {
     @Provides
     fun provideParticipateDao(db: DartsDatabase) = db.participateDao()
     @Provides
-    fun provideBattleDao(db: DartsDatabase) =  db.battleDao()
+    fun provideBattleDao(db: DartsDatabase) = db.battleDao()
 
     @Provides
     fun provideStatDao(db: DartsDatabase) = db.statDao()

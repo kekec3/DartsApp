@@ -1,5 +1,6 @@
 package com.example.darts.ui.screens
 
+import android.graphics.Paint
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -8,7 +9,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.*
@@ -27,6 +28,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import com.example.darts.ui.components.PlayerStatItem
+import com.example.darts.ui.theme.AccentGreen
 import com.example.darts.viewModel.PlayerStatsViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -44,9 +47,8 @@ fun StatisticsOverviewScreen(
 
     val allPlayers by viewModel.allPlayers.collectAsState()
     val selectedPlayer by viewModel.selectedPlayer.collectAsState()
-    val career by viewModel.careerStats.collectAsState()
+    val stats by viewModel.careerStats.collectAsState()
     val legTrend by viewModel.legTrend.collectAsState()
-    val stats = career
 
     // ── Dropdown & Search state ─────────────────────────────────────────────
     var dropdownExpanded by remember { mutableStateOf(false) }
@@ -61,17 +63,9 @@ fun StatisticsOverviewScreen(
     }
 
     // ── Derived values ──────────────────────────────────────────────────────
-    val average = if ((stats?.totalDartsThrown ?: 0) > 0)
-        stats!!.totalScored.toFloat() / stats.totalDartsThrown * 3
-    else 0f
-
-    val winRate = if ((stats?.matchesPlayed ?: 0) > 0)
-        stats!!.matchesWon * 100f / stats.matchesPlayed
-    else 0f
-
-    val checkoutPct = if ((stats?.checkoutsAttempted ?: 0) > 0)
-        stats!!.checkoutsHit * 100f / stats.checkoutsAttempted
-    else 0f
+    val average = stats?.threeDartAverage ?: 0f
+    val winRate = stats?.winRatePercent ?: 0f
+    val checkoutPct = stats?.checkoutPercent ?: 0f
 
     val maxScore = maxOf(
         stats?.scores180 ?: 0,
@@ -91,7 +85,7 @@ fun StatisticsOverviewScreen(
                     modifier = Modifier.fillMaxWidth(),
                     contentAlignment = Alignment.Center
                 ) {
-                    // Clickable Title with Down Arrow
+                    // Clickable title with a drop-down arrow
                     Row(
                         modifier = Modifier
                             .clip(RoundedCornerShape(8.dp))
@@ -110,7 +104,7 @@ fun StatisticsOverviewScreen(
                         Icon(
                             imageVector = Icons.Default.ArrowDropDown,
                             contentDescription = "Select Player",
-                            tint = Color(0xFF76B947)
+                            tint = AccentGreen
                         )
                     }
 
@@ -133,7 +127,7 @@ fun StatisticsOverviewScreen(
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedTextColor = Color.White,
                                 unfocusedTextColor = Color.White,
-                                focusedBorderColor = Color(0xFF76B947),
+                                focusedBorderColor = AccentGreen,
                                 unfocusedBorderColor = Color.DarkGray,
                                 focusedContainerColor = Color(0xFF252525),
                                 unfocusedContainerColor = Color(0xFF252525)
@@ -150,7 +144,7 @@ fun StatisticsOverviewScreen(
                                         text = {
                                             Text(
                                                 text = player.username,
-                                                color = if (player.idPlayer == selectedPlayer?.idPlayer) Color(0xFF76B947) else Color.White,
+                                                color = if (player.idPlayer == selectedPlayer?.idPlayer) AccentGreen else Color.White,
                                                 fontWeight = if (player.idPlayer == selectedPlayer?.idPlayer) FontWeight.Bold else FontWeight.Normal
                                             )
                                         },
@@ -169,7 +163,7 @@ fun StatisticsOverviewScreen(
             navigationIcon = {
                 if (onBack != null) {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = Color.White)
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color.White)
                     }
                 }
             },
@@ -214,7 +208,7 @@ fun StatisticsOverviewScreen(
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 StatKpiCard("3-Dart Avg", "%.2f".format(average), Modifier.weight(1f))
-                StatKpiCard("Highest Out", "${stats?.highestCheckout ?: 0}", Modifier.weight(1f))
+                StatKpiCard("Highest Checkout", "${stats?.highestCheckout ?: 0}", Modifier.weight(1f))
                 StatKpiCard("Checkout %", "%.1f%%".format(checkoutPct), Modifier.weight(1f))
             }
 
@@ -355,9 +349,12 @@ fun AverageTrendChart(
     val yMax   = maxRaw + margin
     val yRange = (yMax - yMin).coerceAtLeast(1f)
 
-    val green     = Color(0xFF76B947)
+    val green     = AccentGreen
     val gridColor = Color(0xFF272727)
     val dotInner  = Color(0xFF1A1A1A)
+
+    val yLabelPaint = remember { axisLabelPaint(Paint.Align.RIGHT) }
+    val xLabelPaint = remember { axisLabelPaint(Paint.Align.CENTER) }
 
     Canvas(modifier = modifier) {
         val nativeCanvas = drawContext.canvas.nativeCanvas
@@ -375,13 +372,8 @@ fun AverageTrendChart(
         fun yOf(v: Float) = topPad  + chartH * (1f - (v - yMin) / yRange)
 
         val labelPx = 10.dp.toPx()
-
-        val yLabelPaint = android.graphics.Paint().apply {
-            setARGB(180, 0x77, 0x77, 0x77)
-            textSize  = labelPx
-            textAlign = android.graphics.Paint.Align.RIGHT
-            isAntiAlias = true
-        }
+        yLabelPaint.textSize = labelPx
+        xLabelPaint.textSize = labelPx
 
         val gridCount = 4
         for (i in 0..gridCount) {
@@ -439,12 +431,6 @@ fun AverageTrendChart(
             }
         }
 
-        val xLabelPaint = android.graphics.Paint().apply {
-            setARGB(180, 0x77, 0x77, 0x77)
-            textSize  = labelPx
-            textAlign = android.graphics.Paint.Align.CENTER
-            isAntiAlias = true
-        }
         val xLabelY = topPad + chartH + 16.dp.toPx()
 
         nativeCanvas.drawText("1",  xOf(0),     xLabelY, xLabelPaint)
@@ -452,9 +438,15 @@ fun AverageTrendChart(
 
         if (n >= 6) {
             val mid = n / 2
-            nativeCanvas.drawText("$mid", xOf(mid), xLabelY, xLabelPaint)
+            nativeCanvas.drawText("${mid + 1}", xOf(mid), xLabelY, xLabelPaint)
         }
     }
+}
+
+private fun axisLabelPaint(align: Paint.Align) = Paint().apply {
+    setARGB(180, 0x77, 0x77, 0x77)
+    textAlign = align
+    isAntiAlias = true
 }
 
 // ── Shared composables ────────────────────────────────────────────────────────
@@ -487,7 +479,7 @@ fun StatKpiCard(
                 text       = value,
                 fontSize   = 22.sp,
                 fontWeight = FontWeight.Black,
-                color      = if (isHighlighted) Color(0xFF76B947) else Color.White
+                color      = if (isHighlighted) AccentGreen else Color.White
             )
         }
     }
@@ -514,7 +506,7 @@ fun ScoreBreakdownRow(label: String, count: String, percentage: Float) {
                 modifier = Modifier
                     .fillMaxWidth(percentage.coerceIn(0f, 1f))
                     .fillMaxHeight()
-                    .background(Color(0xFF76B947), RoundedCornerShape(2.dp))
+                    .background(AccentGreen, RoundedCornerShape(2.dp))
             )
         }
     }

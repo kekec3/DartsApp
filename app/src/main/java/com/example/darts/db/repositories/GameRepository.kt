@@ -10,12 +10,7 @@ import javax.inject.Singleton
 class GameRepository @Inject constructor(
     private val gameDAO: GameDAO
 ) {
-    // Get all games specifically for the current Battle
-    fun getGamesByBattle(battleId: Int): Flow<List<Game>> {
-        // You might need to add this specific query to your GameDAO
-        // For now, we can filter from all or add a specific DAO method
-        return gameDAO.getAllGamesByBattle(battleId)
-    }
+    fun getGamesByBattle(battleId: Int): Flow<List<Game>> = gameDAO.getAllGamesByBattle(battleId)
 
     fun getAllGames(): Flow<List<Game>>{
         return gameDAO.getAllGames()
@@ -26,14 +21,6 @@ class GameRepository @Inject constructor(
     }
 
     suspend fun getGameById(id: Int): Game? = gameDAO.getGameById(id)
-
-    fun getGamesForPlayer(playerId: Int): Flow<List<Game>>? {
-        return gameDAO.getAllGamesByPlayer(playerId)
-    }
-
-    suspend fun updateGameLocation(gameId: Int, coords: String) {
-        gameDAO.updateLocation(gameId, coords)
-    }
 
     suspend fun markGameFinished(gameId: Int) {
         gameDAO.markFinished(gameId)

@@ -1,4 +1,4 @@
-package com.example.darts.viewModel.states
+package com.example.darts.engine
 
 import com.example.darts.db.entities.Player
 import org.junit.Assert.*
@@ -22,9 +22,9 @@ class GameStateTest {
     }
 
     @Test
-    fun `default maxLegs is 3`() {
+    fun `default targetLegs is 3`() {
         val state = GameState(playerStates = listOf(PlayerStateX01(player1)))
-        assertEquals(3, state.maxLegs)
+        assertEquals(3, state.legTarget)
     }
 
     @Test
@@ -72,9 +72,9 @@ class GameStateTest {
 
     @Test
     fun `copy preserves unmodified fields`() {
-        val state = GameState(playerStates = listOf(PlayerStateX01(player1)), maxLegs = 5)
+        val state = GameState(playerStates = listOf(PlayerStateX01(player1)), legTarget = 5)
         val modified = state.copy(isFinished = true)
-        assertEquals(5, modified.maxLegs)
+        assertEquals(5, modified.legTarget)
         assertEquals(1, modified.leg)
     }
 

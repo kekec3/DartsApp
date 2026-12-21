@@ -15,7 +15,6 @@ interface ParticipateDAO {
     @Query("SELECT * FROM participate WHERE idPlayer = :playerId")
     fun getParticipationsByPlayerId(playerId: Int): Flow<List<Participate>>
 
-    // ADD THIS HELPER FOR EXPORT:
     @Query("SELECT * FROM participate WHERE idPlayer = :playerId")
     suspend fun getParticipationsByPlayerIdDirect(playerId: Int): List<Participate>
 

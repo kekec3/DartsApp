@@ -1,7 +1,6 @@
 package com.example.darts.ui.screens
 
 import android.Manifest
-import android.content.Context
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.net.Uri
@@ -34,42 +33,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import coil.compose.AsyncImage
 import com.example.darts.db.entities.Battle
 import com.example.darts.db.entities.Player
+import com.example.darts.ui.components.PlayerAvatar
+import com.example.darts.ui.theme.AccentGreen
+import com.example.darts.utils.saveBitmapToInternalStorage
+import com.example.darts.utils.saveUriToInternalStorage
 import com.example.darts.viewModel.BattleViewModel
-import java.io.File
-import java.io.FileOutputStream
-
-fun saveBitmapToInternalStorage(context: Context, bitmap: Bitmap, name: String): String {
-    val fileName = "avatar_${name.filter { it.isLetterOrDigit() }}_${System.currentTimeMillis()}.jpg"
-    val file = File(context.filesDir, fileName)
-    return try {
-        FileOutputStream(file).use { out ->
-            bitmap.compress(Bitmap.CompressFormat.JPEG, 90, out)
-        }
-        file.absolutePath
-    } catch (e: Exception) {
-        e.printStackTrace()
-        ""
-    }
-}
-
-fun saveUriToInternalStorage(context: Context, uri: Uri, name: String): String {
-    val fileName = "avatar_gal_${name.filter { it.isLetterOrDigit() }}_${System.currentTimeMillis()}.jpg"
-    val file = File(context.filesDir, fileName)
-    return try {
-        context.contentResolver.openInputStream(uri)?.use { input ->
-            FileOutputStream(file).use { output ->
-                input.copyTo(output)
-            }
-        }
-        file.absolutePath
-    } catch (e: Exception) {
-        e.printStackTrace()
-        ""
-    }
-}
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -112,7 +83,7 @@ fun PlayersScreen(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = Color(0xFF76B947),
+                        focusedBorderColor = AccentGreen,
                         unfocusedBorderColor = Color.Gray,
                         focusedTextColor = Color.White,
                         unfocusedTextColor = Color.White
@@ -134,7 +105,7 @@ fun PlayersScreen(
                         )
                     },
                     enabled = battleName.isNotBlank(),
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF76B947))
+                    colors = ButtonDefaults.buttonColors(containerColor = AccentGreen)
                 ) {
                     Text("Ready", color = Color.Black, fontWeight = FontWeight.Bold)
                 }
@@ -158,9 +129,9 @@ fun PlayersScreen(
                     onClick = {
                         val id = duplicateBattle?.idBattle
                         duplicateBattle = null
-                        onBattleCreated(id!!)
+                        if (id != null) onBattleCreated(id)
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF76B947))
+                    colors = ButtonDefaults.buttonColors(containerColor = AccentGreen)
                 ) { Text("Use Existing", color = Color.Black) }
             },
             dismissButton = {
@@ -171,7 +142,7 @@ fun PlayersScreen(
                             onBattleCreated(idNew)
                         }
                     }
-                ) { Text("Create New", color = Color(0xFF76B947)) }
+                ) { Text("Create New", color = AccentGreen) }
             }
         )
     }
@@ -185,14 +156,14 @@ fun PlayersScreen(
                         Text(
                             text = if (selectedIds.size < 2) "Select 2-4" else "${selectedIds.size}/4 Selected",
                             fontSize = 12.sp,
-                            color = if (selectedIds.size in 2..4) Color(0xFF76B947) else Color.Gray
+                            color = if (selectedIds.size in 2..4) AccentGreen else Color.Gray
                         )
                     }
                 }
             },
             actions = {
                 IconButton(onClick = { showAddPlayerDialog = true }) {
-                    Icon(Icons.Default.Add, null, tint = Color(0xFF76B947))
+                    Icon(Icons.Default.Add, null, tint = AccentGreen)
                 }
             },
             colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Black)
@@ -208,7 +179,7 @@ fun PlayersScreen(
                     leadingIcon = { Icon(Icons.Default.Search, null, tint = Color.Gray) },
                     shape = RoundedCornerShape(12.dp),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = Color(0xFF76B947),
+                        focusedBorderColor = AccentGreen,
                         unfocusedBorderColor = Color.DarkGray,
                         unfocusedContainerColor = Color(0xFF1A1A1A),
                         focusedContainerColor = Color(0xFF1A1A1A),
@@ -244,7 +215,7 @@ fun PlayersScreen(
                 ExtendedFloatingActionButton(
                     onClick = { showBattleNameDialog = true },
                     modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 32.dp),
-                    containerColor = Color(0xFF76B947),
+                    containerColor = AccentGreen,
                     contentColor = Color.Black,
                     text = { Text("CONFIRM PLAYERS", fontWeight = FontWeight.ExtraBold) },
                     icon = { Icon(Icons.Default.Check, null) }
@@ -261,6 +232,8 @@ fun AddPlayerDialog(onDismiss: () -> Unit, onConfirm: (String, String) -> Unit) 
     var selectedAvatar by remember { mutableStateOf("🎯") }
     var capturedBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var galleryUri by remember { mutableStateOf<Uri?>(null) }
+    var isSaving by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     val presets = listOf("🎯", "🔥", "🎲", "👤", "⚡", "🏆")
 
     val galleryLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -295,31 +268,18 @@ fun AddPlayerDialog(onDismiss: () -> Unit, onConfirm: (String, String) -> Unit) 
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(80.dp)
-                            .clip(CircleShape)
-                            .background(Color(0xFF2A2A2A)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        if (capturedBitmap != null) {
-                            Image(
-                                bitmap = capturedBitmap!!.asImageBitmap(),
-                                contentDescription = null,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        } else {
-                            AsyncImage(
-                                model = if (selectedAvatar.startsWith("/")) File(selectedAvatar) else selectedAvatar,
-                                contentDescription = null,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                            if (!selectedAvatar.startsWith("content") && !selectedAvatar.startsWith("/") && selectedAvatar.isNotEmpty()) {
-                                Text(selectedAvatar, fontSize = 40.sp)
-                            }
-                        }
+                    val bitmap = capturedBitmap
+                    if (bitmap != null) {
+                        Image(
+                            bitmap = bitmap.asImageBitmap(),
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .size(80.dp)
+                                .clip(CircleShape)
+                        )
+                    } else {
+                        PlayerAvatar(avatar = selectedAvatar, fallbackName = name, size = 80.dp, fontSize = 40.sp)
                     }
 
                     Spacer(modifier = Modifier.width(20.dp))
@@ -329,18 +289,19 @@ fun AddPlayerDialog(onDismiss: () -> Unit, onConfirm: (String, String) -> Unit) 
                             onClick = { galleryLauncher.launch("image/*") },
                             modifier = Modifier.background(Color(0xFF2A2A2A), CircleShape)
                         ) {
-                            Icon(Icons.Default.PhotoLibrary, null, tint = Color(0xFF76B947))
+                            Icon(Icons.Default.PhotoLibrary, null, tint = AccentGreen)
                         }
                         IconButton(
                             onClick = {
-                                when (PackageManager.PERMISSION_GRANTED) {
-                                    ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) -> cameraLauncher.launch()
-                                    else -> permissionLauncher.launch(Manifest.permission.CAMERA)
+                                if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+                                    cameraLauncher.launch()
+                                } else {
+                                    permissionLauncher.launch(Manifest.permission.CAMERA)
                                 }
                             },
                             modifier = Modifier.background(Color(0xFF2A2A2A), CircleShape)
                         ) {
-                            Icon(Icons.Default.PhotoCamera, null, tint = Color(0xFF76B947))
+                            Icon(Icons.Default.PhotoCamera, null, tint = AccentGreen)
                         }
                     }
                 }
@@ -351,7 +312,7 @@ fun AddPlayerDialog(onDismiss: () -> Unit, onConfirm: (String, String) -> Unit) 
                     label = { Text("Username") },
                     modifier = Modifier.fillMaxWidth(),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = Color(0xFF76B947),
+                        focusedBorderColor = AccentGreen,
                         unfocusedBorderColor = Color.Gray,
                         focusedTextColor = Color.White,
                         unfocusedTextColor = Color.White
@@ -364,7 +325,7 @@ fun AddPlayerDialog(onDismiss: () -> Unit, onConfirm: (String, String) -> Unit) 
                             modifier = Modifier
                                 .size(42.dp)
                                 .clip(CircleShape)
-                                .background(if (selectedAvatar == emoji) Color(0xFF76B947) else Color(0xFF2A2A2A))
+                                .background(if (selectedAvatar == emoji) AccentGreen else Color(0xFF2A2A2A))
                                 .clickable {
                                     selectedAvatar = emoji
                                     capturedBitmap = null
@@ -379,16 +340,26 @@ fun AddPlayerDialog(onDismiss: () -> Unit, onConfirm: (String, String) -> Unit) 
         confirmButton = {
             Button(
                 onClick = {
-                    if (name.isNotBlank()) {
+                    if (name.isBlank()) return@Button
+                    val bitmap = capturedBitmap
+                    val uri = galleryUri
+                    isSaving = true
+                    scope.launch {
                         val finalAvatar = when {
-                            capturedBitmap != null -> saveBitmapToInternalStorage(context, capturedBitmap!!, name)
-                            galleryUri != null -> saveUriToInternalStorage(context, galleryUri!!, name)
+                            bitmap != null -> saveBitmapToInternalStorage(context, bitmap, name)
+                            uri != null -> saveUriToInternalStorage(context, uri, name)
                             else -> selectedAvatar
                         }
-                        onConfirm(name, finalAvatar)
+                        isSaving = false
+                        if (finalAvatar == null) {
+                            Toast.makeText(context, "Could not save the picture", Toast.LENGTH_SHORT).show()
+                        } else {
+                            onConfirm(name, finalAvatar)
+                        }
                     }
                 },
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF76B947))
+                enabled = !isSaving,
+                colors = ButtonDefaults.buttonColors(containerColor = AccentGreen)
             ) { Text("Add", color = Color.Black) }
         },
         dismissButton = {
@@ -400,43 +371,21 @@ fun AddPlayerDialog(onDismiss: () -> Unit, onConfirm: (String, String) -> Unit) 
 @Composable
 fun PlayerListItem(player: Player, isSelected: Boolean, onSelect: () -> Unit) {
     Card(
-        modifier = Modifier.fillMaxWidth().clickable { onSelect() },
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onSelect),
         shape = RoundedCornerShape(16.dp),
-        border = if (isSelected) BorderStroke(2.dp, Color(0xFF76B947)) else null,
+        border = if (isSelected) BorderStroke(2.dp, AccentGreen) else null,
         colors = CardDefaults.cardColors(containerColor = Color(0xFF1A1A1A))
     ) {
         Row(
             modifier = Modifier.padding(16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(
-                modifier = Modifier
-                    .size(50.dp)
-                    .clip(CircleShape)
-                    .background(Color(0xFF2A2A2A)),
-                contentAlignment = Alignment.Center
-            ) {
-                val avatar = player.avatar
-                if (avatar.startsWith("/") || avatar.startsWith("content")) {
-                    AsyncImage(
-                        model = if (avatar.startsWith("/")) File(avatar) else avatar,
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                } else {
-                    Text(
-                        text = avatar.ifEmpty { player.username.take(1).uppercase() },
-                        fontSize = 22.sp,
-                        color = Color.White
-                    )
-                }
-            }
+            PlayerAvatar(avatar = player.avatar, fallbackName = player.username)
             Spacer(modifier = Modifier.width(16.dp))
             Text(player.username, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
             Spacer(modifier = Modifier.weight(1f))
             if (isSelected) {
-                Icon(Icons.Default.Check, null, tint = Color(0xFF76B947))
+                Icon(Icons.Default.Check, null, tint = AccentGreen)
             }
         }
     }

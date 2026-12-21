@@ -17,20 +17,13 @@ private val DarkColorScheme = darkColorScheme(
     surface = BlackSurface,
     onSurface = TextPrimary,
 
-    // Optional but useful
-    outline = Divider
+    outline = DividerColor
 )
 
 @Composable
-fun DartsTheme(
-    darkTheme: Boolean = true,
-    dynamicColor: Boolean = false,
-    content: @Composable () -> Unit
-) {
-    val colorScheme = DarkColorScheme
-
+fun DartsTheme(content: @Composable () -> Unit) {
     MaterialTheme(
-        colorScheme = colorScheme,
+        colorScheme = DarkColorScheme,
         typography = Typography,
         shapes = Shapes,
         content = content

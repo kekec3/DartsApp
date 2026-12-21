@@ -29,15 +29,15 @@ class CommandParser {
 
         // ── Miss ──────────────────────────────────────────────────────────────
         if (fuzzyMatch(text, missWords, threshold = 0.7f)) {
-            return VoiceCommand.Throw(DartThrow(0, Multiplier.SINGLE))
+            return VoiceCommand.Throw(DartThrow.MISS)
         }
 
         // ── Bullseye variants ─────────────────────────────────────────────────
         if (fuzzyMatch(text, singleBullWords, threshold = 0.65f)) {
-            return VoiceCommand.Throw(DartThrow(25, Multiplier.SINGLE))
+            return VoiceCommand.Throw(DartThrow(DartThrow.BULL, Multiplier.SINGLE))
         }
         if (fuzzyMatch(text, doubleBullWords, threshold = 0.65f)) {
-            return VoiceCommand.Throw(DartThrow(25, Multiplier.DOUBLE))
+            return VoiceCommand.Throw(DartThrow(DartThrow.BULL, Multiplier.DOUBLE))
         }
 
         // ── Multiplier prefix + number ────────────────────────────────────────
@@ -58,8 +58,8 @@ class CommandParser {
     }
 
     /**
-     * Levenshtein distance: measures how different two strings are.
-     * 0 = identical, 1 = completely different.
+     * Levenshtein similarity: measures how alike two strings are.
+     * 1 = identical, 0 = completely different.
      * Threshold 0.7 = allows ~30% character differences (good for accents)
      */
     private fun levenshteinSimilarity(s1: String, s2: String): Float {
@@ -85,15 +85,17 @@ class CommandParser {
     }
 
     /**
-     * Check if text matches ANY word in the list (fuzzy).
-     * Returns true if any word in the list has similarity >= threshold.
+     * Check if text matches ANY word in the list: fuzzily as a whole, or containing the
+     * word as a whole word/phrase (so "outer" does not match "out").
      */
     private fun fuzzyMatch(text: String, words: Set<String>, threshold: Float = 0.7f): Boolean {
         return words.any { word ->
-            levenshteinSimilarity(text, word) >= threshold ||
-                text.contains(word) // Also accept exact substring match
+            levenshteinSimilarity(text, word) >= threshold || containsPhrase(text, word)
         }
     }
+
+    private fun containsPhrase(text: String, phrase: String): Boolean =
+        Regex("(^|\\W)" + Regex.escape(phrase) + "($|\\W)").containsMatchIn(text)
 
     /**
      * Check if text starts with ANY prefix in the list (fuzzy).
@@ -183,7 +185,7 @@ class CommandParser {
         "dabl ", "dabal ", "bubble ", "trouble ",
     )
     private val singlePrefixes = setOf(
-        "single ", "s ", // Added space after 's'
+        "single ", "s ",
     )
 
     private val wordToNum = mapOf(

@@ -1,7 +1,8 @@
 package com.example.darts.viewModel
 
 import androidx.lifecycle.ViewModel
-import com.example.darts.repository.SettingsRepository
+import com.example.darts.db.repositories.SettingsRepository
+import com.example.darts.engine.GameMode
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -12,8 +13,8 @@ class SettingsViewModel @Inject constructor(
     private val settingsRepository: SettingsRepository
 ) : ViewModel() {
 
-    private val _gameType = MutableStateFlow(settingsRepository.getGameType())
-    val gameType = _gameType.asStateFlow()
+    private val _gameMode = MutableStateFlow(settingsRepository.getGameMode())
+    val gameMode = _gameMode.asStateFlow()
 
     private val _startingScore = MutableStateFlow(settingsRepository.getStartingScore())
     val startingScore = _startingScore.asStateFlow()
@@ -42,9 +43,9 @@ class SettingsViewModel @Inject constructor(
     private val _soundEffects = MutableStateFlow(settingsRepository.isSoundEffects())
     val soundEffects = _soundEffects.asStateFlow()
 
-    fun setGameType(type: String) {
-        settingsRepository.setGameType(type)
-        _gameType.value = type
+    fun setGameMode(mode: GameMode) {
+        settingsRepository.setGameMode(mode)
+        _gameMode.value = mode
     }
 
     fun setStartingScore(score: String) {

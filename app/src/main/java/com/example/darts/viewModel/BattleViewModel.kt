@@ -23,8 +23,6 @@ class BattleViewModel @Inject constructor(
 
     private val _battleName = MutableStateFlow("")
     val battleName = _battleName.asStateFlow()
-    private val _existingBattle = MutableStateFlow<Battle?>(null)
-    val existingBattle = _existingBattle.asStateFlow()
 
     val allBattles: StateFlow<List<Battle>> = repository.getAllBattles().stateIn(
         scope = viewModelScope,
@@ -49,9 +47,8 @@ class BattleViewModel @Inject constructor(
     fun addNewPlayer(username: String, avatar: String) {
         viewModelScope.launch {
             val playerToInsert = Player(username = username, avatar = avatar)
-            val newPlayerId = repository.insertPlayer(playerToInsert)
-            val newPlayerIntId = newPlayerId.toInt()
-            togglePlayer(newPlayerIntId)
+            val newPlayerId = repository.insertPlayer(playerToInsert).toInt()
+            togglePlayer(newPlayerId)
         }
     }
 

@@ -1,18 +1,14 @@
 package com.example.darts.engine
 
-import android.util.Log
-import com.example.darts.viewModel.states.GameState
-import com.example.darts.viewModel.states.PlayerState
-
-abstract class GameEngine<T: PlayerState> {
+abstract class GameEngine<T : PlayerState> {
 
     var turnHistory: List<Turn> = emptyList()
+        private set
+
     fun submitTurn(turn: Turn): GameState<T> {
-        turnHistory = turnHistory.plus(turn)
+        turnHistory = turnHistory + turn
         return processTurn(turn)
     }
-    abstract fun processTurn(turn: Turn): GameState<T>
-    abstract fun getState(): GameState<T>
 
     fun undoTurn(): Pair<GameState<T>, Turn> {
         if (turnHistory.isEmpty()) return Pair(getState(), Turn())
@@ -24,6 +20,10 @@ abstract class GameEngine<T: PlayerState> {
         }
         return Pair(getState(), lastTurn)
     }
+
+    abstract fun processTurn(turn: Turn): GameState<T>
+
+    abstract fun getState(): GameState<T>
 
     abstract fun resetGame()
 }

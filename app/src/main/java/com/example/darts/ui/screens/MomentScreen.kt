@@ -6,11 +6,16 @@ import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.media.MediaRecorder
 import android.os.Build
+import android.util.Log
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.result.launch
-import androidx.compose.animation.*
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -22,6 +27,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.EmojiEmotions
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Stop
@@ -39,8 +45,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.example.darts.db.entities.MomentType
+import com.example.darts.ui.theme.AccentGreen
+import com.example.darts.ui.theme.BlackPrimary
+import com.example.darts.ui.theme.BlackSurface
 import kotlinx.coroutines.delay
 import java.io.File
+import java.io.IOException
+
+private const val TAG = "MomentScreen"
 
 enum class MomentTab { PHOTO, AUDIO, EMOJI }
 
@@ -52,18 +64,23 @@ fun MomentScreen(
 ) {
     var selectedTab by remember { mutableStateOf(MomentTab.PHOTO) }
 
+    BackHandler(onBack = onClose)
+
     Column(
-        modifier = modifier.fillMaxSize().background(Color(0xFF0B0F0C)).padding(16.dp),
+        modifier = modifier.fillMaxSize().background(BlackPrimary).padding(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text("CAPTURE MATCH MOMENT", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
+            IconButton(onClick = onClose) {
+                Icon(Icons.Default.Close, contentDescription = "Close", tint = Color.White)
+            }
         }
 
         PrimaryTabRow(
             selectedTabIndex = selectedTab.ordinal,
             containerColor = Color(0xFF161B17),
-            contentColor = Color(0xFF76B947),
+            contentColor = AccentGreen,
             modifier = Modifier.padding(vertical = 16.dp).clip(RoundedCornerShape(8.dp))
         ) {
             Tab(selected = selectedTab == MomentTab.PHOTO, onClick = { selectedTab = MomentTab.PHOTO }, text = { Text("Photo") }, icon = { Icon(Icons.Default.CameraAlt, null) })
@@ -94,24 +111,16 @@ fun PhotoCaptureView(onPhotoSaved: (String) -> Unit) {
         if (bitmap != null) {
             capturedBitmap = bitmap
 
-            // --- FIX: Actually save the bitmap bytes to disk ---
             val filename = "captured_at_${System.currentTimeMillis()}.jpg"
             try {
-                // Open a private file output stream inside the app's internal sandbox
                 context.openFileOutput(filename, Context.MODE_PRIVATE).use { stream ->
                     bitmap.compress(Bitmap.CompressFormat.JPEG, 100, stream)
                 }
-
-                // Retrieve the genuine absolute path to store in Room
-                val absolutePath = File(context.filesDir, filename).absolutePath
-                onPhotoSaved(absolutePath)
-
-            } catch (e: Exception) {
-                e.printStackTrace()
+                onPhotoSaved(File(context.filesDir, filename).absolutePath)
+            } catch (e: IOException) {
+                Log.e(TAG, "Failed to write photo", e)
                 Toast.makeText(context, "Failed to write photo file to disk", Toast.LENGTH_SHORT).show()
             }
-            // ---------------------------------------------------
-
         } else {
             Toast.makeText(context, "Capture failed or cancelled", Toast.LENGTH_SHORT).show()
         }
@@ -128,13 +137,10 @@ fun PhotoCaptureView(onPhotoSaved: (String) -> Unit) {
     }
 
     val openCameraAction = {
-        when (PackageManager.PERMISSION_GRANTED) {
-            ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) -> {
-                cameraLauncher.launch()
-            }
-            else -> {
-                permissionLauncher.launch(Manifest.permission.CAMERA)
-            }
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+            cameraLauncher.launch()
+        } else {
+            permissionLauncher.launch(Manifest.permission.CAMERA)
         }
     }
 
@@ -142,15 +148,16 @@ fun PhotoCaptureView(onPhotoSaved: (String) -> Unit) {
         Box(
             modifier = Modifier
                 .size(200.dp)
-                .background(Color(0xFF1A201B), RoundedCornerShape(16.dp))
+                .background(BlackSurface, RoundedCornerShape(16.dp))
                 .border(2.dp, Color.DarkGray, RoundedCornerShape(16.dp))
                 .clip(RoundedCornerShape(16.dp))
                 .clickable { openCameraAction() },
             contentAlignment = Alignment.Center
         ) {
-            if (capturedBitmap != null) {
+            val bitmap = capturedBitmap
+            if (bitmap != null) {
                 Image(
-                    bitmap = capturedBitmap!!.asImageBitmap(),
+                    bitmap = bitmap.asImageBitmap(),
                     contentDescription = "Captured",
                     modifier = Modifier.fillMaxSize(),
                     contentScale = ContentScale.Crop
@@ -164,7 +171,7 @@ fun PhotoCaptureView(onPhotoSaved: (String) -> Unit) {
 
         Button(
             onClick = { openCameraAction() },
-            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF76B947))
+            colors = ButtonDefaults.buttonColors(containerColor = AccentGreen)
         ) {
             Text(
                 text = if (capturedBitmap == null) "OPEN CAMERA" else "RETAKE",
@@ -181,70 +188,73 @@ fun AudioRecorderView(onAudioSaved: (String) -> Unit) {
     var isRecording by remember { mutableStateOf(false) }
     var seconds by remember { mutableIntStateOf(0) }
 
-    // Hold reference to the active hardware recorder instance and file
+    // The active recorder and the file it writes to.
     var recorderInstance by remember { mutableStateOf<MediaRecorder?>(null) }
     var currentAudioFile by remember { mutableStateOf<File?>(null) }
 
-    // Logic to turn on hardware microphone and start writing data stream
     val startRecording = {
+        val file = File(context.filesDir, "audio_${System.currentTimeMillis()}.m4a")
+        val recorder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            MediaRecorder(context)
+        } else {
+            @Suppress("DEPRECATION") MediaRecorder()
+        }
         try {
-            // Create a valid physical target file in your app sandbox
-            val file = File(context.filesDir, "audio_${System.currentTimeMillis()}.m4a")
-            currentAudioFile = file
-
-            // Safely initialize depending on current Android OS API level
-            val recorder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                MediaRecorder(context)
-            } else {
-                @Suppress("DEPRECATION") MediaRecorder()
-            }
-
             recorder.apply {
                 setAudioSource(MediaRecorder.AudioSource.MIC)
-                setOutputFormat(MediaRecorder.OutputFormat.MPEG_4) // Standard wrapper container
-                setAudioEncoder(MediaRecorder.AudioEncoder.AAC)    // Clear digital audio compression format
+                setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+                setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
                 setOutputFile(file.absolutePath)
                 prepare()
-                start() // Hardware capture begins here
+                start()
             }
-
             recorderInstance = recorder
+            currentAudioFile = file
             isRecording = true
         } catch (e: Exception) {
-            e.printStackTrace()
+            Log.e(TAG, "Could not start recording", e)
+            recorder.release()
+            file.delete()
             Toast.makeText(context, "Could not initialize hardware mic", Toast.LENGTH_SHORT).show()
         }
     }
 
-    // Logic to safely cut off the stream and lock down the recorded file
     val stopRecording = { saveFile: Boolean ->
-        recorderInstance?.let { recorder ->
-            try {
+        val recorder = recorderInstance
+        val file = currentAudioFile
+        recorderInstance = null
+        currentAudioFile = null
+        isRecording = false
+
+        if (recorder != null) {
+            // stop() throws when nothing usable was recorded (e.g. stopped right after start).
+            val stopped = try {
                 recorder.stop()
-            } catch (e: Exception) {
-                // Catches edge-case fast double clicks before recorder fills initial sample buffers
-                e.printStackTrace()
+                true
+            } catch (e: RuntimeException) {
+                Log.w(TAG, "Recording stopped without data", e)
+                false
             } finally {
                 recorder.release()
             }
-        }
-        recorderInstance = null
-        isRecording = false
 
-        if (saveFile && currentAudioFile != null) {
-            onAudioSaved(currentAudioFile!!.absolutePath)
-            Toast.makeText(context, "Audio Saved!", Toast.LENGTH_SHORT).show()
+            if (saveFile && stopped && file != null) {
+                onAudioSaved(file.absolutePath)
+                Toast.makeText(context, "Audio Saved!", Toast.LENGTH_SHORT).show()
+            } else {
+                file?.delete()
+                if (saveFile) Toast.makeText(context, "Recording too short, not saved", Toast.LENGTH_SHORT).show()
+            }
         }
     }
 
-    // Permission handle check callback
     val micPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { isGranted ->
         if (isGranted) startRecording() else Toast.makeText(context, "Mic permission denied", Toast.LENGTH_SHORT).show()
     }
 
-    // Automatic Max 5s countdown timer loop driver
+    // Recordings stop automatically after 5 seconds.
     LaunchedEffect(isRecording) {
         if (isRecording) {
             seconds = 0
@@ -252,19 +262,13 @@ fun AudioRecorderView(onAudioSaved: (String) -> Unit) {
                 delay(1000)
                 seconds++
             }
-            // Auto stop when max countdown limit hits
             stopRecording(true)
         }
     }
 
-    // Clean up hardware resources immediately if user backs out of the screen mid-record
+    // Leaving the screen mid-recording discards the recording.
     DisposableEffect(Unit) {
-        onDispose {
-            recorderInstance?.let {
-                try { it.stop() } catch (_: Exception) {}
-                it.release()
-            }
-        }
+        onDispose { stopRecording(false) }
     }
 
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -283,7 +287,7 @@ fun AudioRecorderView(onAudioSaved: (String) -> Unit) {
                         micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                     }
                 } else {
-                    stopRecording(true) // User manually clicked stop early
+                    stopRecording(true)
                 }
             },
             modifier = Modifier.size(80.dp),

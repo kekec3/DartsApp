@@ -1,6 +1,7 @@
 package com.example.darts.viewModel.states
 
 import com.example.darts.engine.DartThrow
+import com.example.darts.engine.PlayerStateCricket
 
 data class StatRow(
     val label: String,
@@ -44,5 +45,7 @@ data class GameDisplayState(
  */
 data class CricketUiState(
     val playerStates: List<PlayerStateCricket> = emptyList(),
-    val currentPlayerIndex: Int = 0
+    val currentPlayerIndex: Int = 0,
+    /** Darts of the visit in progress, not yet committed, for the mark preview. */
+    val pendingDarts: List<DartThrow> = emptyList(),
 )

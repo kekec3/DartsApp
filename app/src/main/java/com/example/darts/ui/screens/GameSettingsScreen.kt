@@ -1,5 +1,6 @@
 package com.example.darts.ui.screens
 
+import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.location.LocationManager
@@ -7,23 +8,17 @@ import android.provider.Settings
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.KeyboardArrowLeft
-import androidx.compose.material.icons.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -31,12 +26,22 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.darts.engine.GameMode
+import com.example.darts.ui.components.GradientActionButton
+import com.example.darts.ui.components.SettingsDivider
+import com.example.darts.ui.components.SettingsDropdownRow
+import com.example.darts.ui.components.SettingsSwitchRow
+import com.example.darts.ui.components.settingsMenuItemColors
+import com.example.darts.ui.theme.AccentGreen
 import com.example.darts.viewModel.GameCreationViewModel
+import com.example.darts.viewModel.GameOptions
 import com.example.darts.viewModel.GameSettings
+import com.example.darts.viewModel.StartingPlayer
 import com.google.accompanist.permissions.ExperimentalPermissionsApi
 import com.google.accompanist.permissions.isGranted
 import com.google.accompanist.permissions.rememberPermissionState
-import com.example.darts.R
+
+private val RowPadding = 16.dp
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalPermissionsApi::class)
 @Composable
@@ -47,7 +52,6 @@ fun GameSettingsScreen(
     onStartMatch: (gameId: Int, settings: GameSettings) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    // Load the active battle context
     LaunchedEffect(battleId) {
         viewModel.loadBattle(battleId)
     }
@@ -60,24 +64,19 @@ fun GameSettingsScreen(
     val locationManager = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
 
     val locationPermissionState = rememberPermissionState(
-        android.Manifest.permission.ACCESS_FINE_LOCATION
+        Manifest.permission.ACCESS_FINE_LOCATION
     )
 
     fun isGpsEnabled() = locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER)
     var gpsStatus by remember { mutableStateOf(isGpsEnabled()) }
 
-    val isX01 = config.type.equals("x01", ignoreCase = true)
 
     var expandedType by remember { mutableStateOf(false) }
     var expandedScore by remember { mutableStateOf(false) }
     var expandedLegs by remember { mutableStateOf(false) }
     var expandedStartingPlayer by remember { mutableStateOf(false) }
 
-    val menuModifier = Modifier.background(Color(0xFF2A2A2A))
-    val menuItemColors = MenuDefaults.itemColors(
-        textColor = Color.White,
-        leadingIconColor = Color.Gray
-    )
+    val menuItemColors = settingsMenuItemColors()
 
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
@@ -108,7 +107,7 @@ fun GameSettingsScreen(
             navigationIcon = {
                 IconButton(onClick = onBack) {
                     Icon(
-                        imageVector = Icons.Default.KeyboardArrowLeft,
+                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
                         contentDescription = "Back",
                         tint = Color.White
                     )
@@ -130,49 +129,34 @@ fun GameSettingsScreen(
                 Column {
                     SettingsDropdownRow(
                         label = "Game Type",
-                        value = config.type,
+                        value = config.mode.displayName,
                         expanded = expandedType,
                         onExpandedChange = { expandedType = it },
-                        menuModifier = menuModifier,
-                        menuItemColors = menuItemColors
+                        horizontalPadding = RowPadding
                     ) {
-                        DropdownMenuItem(
-                            text = { Text("x01") },
-                            colors = menuItemColors,
-                            onClick = {
-                                viewModel.updateSettings(
-                                    config.copy(
-                                        type = "x01",
-                                        startingScore = if (config.startingScore == "N/A") "501" else config.startingScore
-                                    )
-                                )
-                                expandedType = false
-                            }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Cricket") },
-                            colors = menuItemColors,
-                            onClick = {
-                                viewModel.updateSettings(
-                                    config.copy(type = "cricket")
-                                )
-                                expandedType = false
-                            }
-                        )
+                        GameMode.entries.forEach { mode ->
+                            DropdownMenuItem(
+                                text = { Text(mode.displayName) },
+                                colors = menuItemColors,
+                                onClick = {
+                                    viewModel.updateSettings(config.copy(mode = mode))
+                                    expandedType = false
+                                }
+                            )
+                        }
                     }
 
-                    SettingsDivider()
+                    SettingsDivider(RowPadding)
 
-                    if (isX01) {
+                    if (config.mode == GameMode.X01) {
                         SettingsDropdownRow(
                             label = "Starting Score",
                             value = config.startingScore,
                             expanded = expandedScore,
                             onExpandedChange = { expandedScore = it },
-                            menuModifier = menuModifier,
-                            menuItemColors = menuItemColors
+                            horizontalPadding = RowPadding
                         ) {
-                            listOf("301", "501", "701").forEach { score ->
+                            GameOptions.STARTING_SCORES.forEach { score ->
                                 DropdownMenuItem(
                                     text = { Text(score) },
                                     colors = menuItemColors,
@@ -183,20 +167,19 @@ fun GameSettingsScreen(
                                 )
                             }
                         }
-                        SettingsDivider()
+                        SettingsDivider(RowPadding)
                     }
 
                     SettingsDropdownRow(
                         label = "Legs",
-                        value = "${config.legs} ${if (config.legs == 1) "Leg" else "Legs"}",
+                        value = GameOptions.legsLabel(config.legs),
                         expanded = expandedLegs,
                         onExpandedChange = { expandedLegs = it },
-                        menuModifier = menuModifier,
-                        menuItemColors = menuItemColors
+                        horizontalPadding = RowPadding
                     ) {
-                        listOf(1, 3, 5, 7, 9).forEach { legCount ->
+                        GameOptions.LEGS.forEach { legCount ->
                             DropdownMenuItem(
-                                text = { Text("$legCount ${if (legCount == 1) "Leg" else "Legs"}") },
+                                text = { Text(GameOptions.legsLabel(legCount)) },
                                 colors = menuItemColors,
                                 onClick = {
                                     viewModel.updateSettings(config.copy(legs = legCount))
@@ -206,13 +189,12 @@ fun GameSettingsScreen(
                         }
                     }
 
-                    SettingsDivider()
+                    SettingsDivider(RowPadding)
 
-                    // --- Dynamic Starting Player Selection Dropdown ---
                     val startingPlayerLabel = when (config.startingPlayerId) {
-                        -1 -> "Random"
-                        -2 -> "Default (First)"
-                        else -> players.find { it.idPlayer == config.startingPlayerId }?.username ?: "Default"
+                        StartingPlayer.RANDOM -> "Random"
+                        StartingPlayer.DEFAULT_ORDER -> "Default (First)"
+                        else -> players.find { it.idPlayer == config.startingPlayerId }?.username ?: "Default (First)"
                     }
 
                     SettingsDropdownRow(
@@ -220,14 +202,13 @@ fun GameSettingsScreen(
                         value = startingPlayerLabel,
                         expanded = expandedStartingPlayer,
                         onExpandedChange = { expandedStartingPlayer = it },
-                        menuModifier = menuModifier,
-                        menuItemColors = menuItemColors
+                        horizontalPadding = RowPadding
                     ) {
                         DropdownMenuItem(
                             text = { Text("Random") },
                             colors = menuItemColors,
                             onClick = {
-                                viewModel.updateSettings(config.copy(startingPlayerId = -1))
+                                viewModel.updateSettings(config.copy(startingPlayerId = StartingPlayer.RANDOM))
                                 expandedStartingPlayer = false
                             }
                         )
@@ -235,7 +216,7 @@ fun GameSettingsScreen(
                             text = { Text("Default (First)") },
                             colors = menuItemColors,
                             onClick = {
-                                viewModel.updateSettings(config.copy(startingPlayerId = -2))
+                                viewModel.updateSettings(config.copy(startingPlayerId = StartingPlayer.DEFAULT_ORDER))
                                 expandedStartingPlayer = false
                             }
                         )
@@ -251,38 +232,35 @@ fun GameSettingsScreen(
                         }
                     }
 
-                    SettingsDivider()
+                    SettingsDivider(RowPadding)
 
-                    if (isX01) {
-                        SettingsSwitchRow(
-                            label = "Double Out",
-                            checked = config.doubleOut
-                        ) { viewModel.updateSettings(config.copy(doubleOut = it)) }
-                        SettingsDivider()
-                        SettingsSwitchRow(
-                            label = "Master In",
-                            checked = config.masterIn
-                        ) { viewModel.updateSettings(config.copy(masterIn = it)) }
-                    } else {
-                        SettingsSwitchRow(
-                            label = "Cut-Throat",
-                            checked = config.cutThroat
-                        ) { viewModel.updateSettings(config.copy(cutThroat = it)) }
+                    when (config.mode) {
+                        GameMode.X01 -> {
+                            SettingsSwitchRow("Double Out", config.doubleOut, RowPadding) {
+                                viewModel.updateSettings(config.copy(doubleOut = it))
+                            }
+                            SettingsDivider(RowPadding)
+                            SettingsSwitchRow("Master In", config.masterIn, RowPadding) {
+                                viewModel.updateSettings(config.copy(masterIn = it))
+                            }
+                            SettingsDivider(RowPadding)
+                        }
+                        GameMode.CRICKET -> {
+                            SettingsSwitchRow("Cut-Throat", config.cutThroat, RowPadding) {
+                                viewModel.updateSettings(config.copy(cutThroat = it))
+                            }
+                            SettingsDivider(RowPadding)
+                        }
+                        GameMode.HALVE_IT -> Unit
                     }
 
-                    SettingsDivider()
+                    SettingsSwitchRow("Show Suggestions", config.showSuggestions, RowPadding) {
+                        viewModel.updateSettings(config.copy(showSuggestions = it))
+                    }
 
-                    SettingsSwitchRow(
-                        label = "Show Suggestions",
-                        checked = config.showSuggestions
-                    ) { viewModel.updateSettings(config.copy(showSuggestions = it)) }
+                    SettingsDivider(RowPadding)
 
-                    SettingsDivider()
-
-                    SettingsSwitchRow(
-                        label = "Track Match Location",
-                        checked = config.trackLocation
-                    ) { enabled ->
+                    SettingsSwitchRow("Track Match Location", config.trackLocation, RowPadding) { enabled ->
                         viewModel.updateSettings(config.copy(trackLocation = enabled))
                         if (enabled && !locationPermissionState.status.isGranted) {
                             locationPermissionState.launchPermissionRequest()
@@ -315,179 +293,27 @@ fun GameSettingsScreen(
             }
         }
 
-        Box(
+        GradientActionButton(
+            text = "START MATCH",
+            icon = Icons.Default.PlayArrow,
+            loading = isCreating,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 20.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(60.dp)
-                    .clip(CircleShape)
-                    .background(
-                        if (isCreating) {
-                            Brush.horizontalGradient(listOf(Color.Gray, Color.DarkGray))
-                        } else {
-                            Brush.horizontalGradient(
-                                listOf(
-                                    Color(0xFF8CDB00),
-                                    Color(0xFF5CA300)
-                                )
-                            )
-                        }
-                    )
-                    .clickable(enabled = !isCreating) {
-                        if (config.trackLocation) {
-                            if (!locationPermissionState.status.isGranted) {
-                                locationPermissionState.launchPermissionRequest()
-                            } else if (!isGpsEnabled()) {
-                                context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
-                            } else {
-                                runGameCreation(battleId, config, viewModel, onStartMatch, context)
-                            }
-                        } else {
-                            runGameCreation(battleId, config, viewModel, onStartMatch, context)
-                        }
-                    }
-            ) {
-                // Watermarked Dart XML bleeding off the right edge
-                Icon(
-                    painter = painterResource(id = R.drawable.ic_dart),
-                    contentDescription = null,
-                    tint = Color.Black.copy(alpha = 0.14f),
-                    modifier = Modifier
-                        .align(Alignment.CenterEnd)
-                        .offset(x = 14.dp, y = 2.dp)
-                        .size(110.dp)
-                )
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    // High-contrast dark badge with icon or loading indicator
-                    Box(
-                        modifier = Modifier
-                            .size(44.dp)
-                            .background(Color(0xFF0B0F0C), CircleShape),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        if (isCreating) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(20.dp),
-                                color = Color(0xFF8CDB00),
-                                strokeWidth = 3.dp
-                            )
-                        } else {
-                            Icon(
-                                imageVector = Icons.Default.PlayArrow,
-                                contentDescription = null,
-                                tint = Color(0xFF8CDB00),
-                                modifier = Modifier.size(28.dp)
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.width(16.dp))
-
-                    Text(
-                        text = "START MATCH",
-                        color = Color(0xFF0B0F0C),
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Black,
-                        letterSpacing = 1.sp
-                    )
+                .padding(horizontal = 20.dp, vertical = 20.dp),
+            onClick = {
+                when {
+                    !config.trackLocation -> runGameCreation(battleId, config, viewModel, onStartMatch, context)
+                    !locationPermissionState.status.isGranted -> locationPermissionState.launchPermissionRequest()
+                    !isGpsEnabled() -> context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+                    else -> runGameCreation(battleId, config, viewModel, onStartMatch, context)
                 }
             }
-        }
-    }
-}
-
-// --- Internal Screen Sub-Composables & Helpers ---
-
-@Composable
-fun SettingsDropdownRow(
-    label: String,
-    value: String,
-    expanded: Boolean,
-    onExpandedChange: (Boolean) -> Unit,
-    menuModifier: Modifier,
-    menuItemColors: MenuItemColors,
-    content: @Composable ColumnScope.() -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { onExpandedChange(true) }
-            .padding(horizontal = 16.dp, vertical = 18.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(label, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-        Box {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(value, color = Color.Gray, fontSize = 14.sp)
-                Spacer(modifier = Modifier.width(4.dp))
-                Icon(
-                    imageVector = Icons.Default.KeyboardArrowRight,
-                    contentDescription = null,
-                    tint = Color.Gray,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
-            DropdownMenu(
-                expanded = expanded,
-                onDismissRequest = { onExpandedChange(false) },
-                modifier = menuModifier
-            ) {
-                content()
-            }
-        }
-    }
-}
-
-@Composable
-fun SettingsSwitchRow(
-    label: String,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(label, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-        Switch(
-            checked = checked,
-            onCheckedChange = onCheckedChange,
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = Color.White,
-                checkedTrackColor = Color(0xFF76B947),
-                uncheckedThumbColor = Color.Gray,
-                uncheckedTrackColor = Color(0xFF2D2D2D),
-                uncheckedBorderColor = Color.Transparent
-            )
         )
     }
 }
 
 @Composable
-fun SettingsDivider() {
-    HorizontalDivider(
-        color = Color.DarkGray.copy(alpha = 0.3f),
-        thickness = 0.5.dp,
-        modifier = Modifier.padding(horizontal = 16.dp)
-    )
-}
-
-@Composable
-fun LocationStatusBox(
+private fun LocationStatusBox(
     trackLocation: Boolean,
     isGranted: Boolean,
     gpsStatus: Boolean
@@ -496,7 +322,7 @@ fun LocationStatusBox(
         val (statusText, statusColor) = when {
             !isGranted -> "Location Permission Denied" to Color.Red
             !gpsStatus -> "GPS is Disabled" to Color.Yellow
-            else -> "Location tracking active (GPS)" to Color(0xFF76B947)
+            else -> "Location tracking active (GPS)" to AccentGreen
         }
 
         Box(

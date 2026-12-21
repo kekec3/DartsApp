@@ -8,7 +8,12 @@ import com.example.darts.db.repositories.PlayerRepository
 import com.example.darts.db.repositories.StatRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -28,7 +33,7 @@ class PlayerStatsViewModel @Inject constructor(
     val careerStats = _careerStats.asStateFlow()
 
     /**
-     * Per-leg 3-dart averages in chronological order (oldest → newest).
+     * Per-leg 3-dart averages of X01 legs in chronological order (oldest → newest).
      * Drives the trend line chart. Updated live as new legs are recorded.
      */
     private val _legTrend = MutableStateFlow<List<Float>>(emptyList())
@@ -50,13 +55,12 @@ class PlayerStatsViewModel @Inject constructor(
 
     fun load(playerId: Int) {
         viewModelScope.launch {
-            allPlayers.collect { players ->
-                val player = players.find { it.idPlayer == playerId }
-                if (player != null) {
-                    selectPlayer(player)
-                } else if (playerId != -1) {
-                    loadStatsForId(playerId)
-                }
+            val players = allPlayers.first { it.isNotEmpty() }
+            val player = players.find { it.idPlayer == playerId }
+            if (player != null) {
+                selectPlayer(player)
+            } else if (playerId != -1) {
+                loadStatsForId(playerId)
             }
         }
     }
@@ -78,7 +82,7 @@ class PlayerStatsViewModel @Inject constructor(
 
         trendJob = viewModelScope.launch {
             statRepository
-                .observeLegStatsForPlayer(playerId)
+                .observeX01LegStatsForPlayer(playerId)
                 .collect { legs -> _legTrend.value = legs.map { it.average } }
         }
     }

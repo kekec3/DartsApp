@@ -22,16 +22,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.darts.R
-
-// -------------------- ICONS --------------------
-
-object AppIcons {
-    val Battles @Composable get() = painterResource(R.drawable.battle_icon)
-    val Players @Composable get() = painterResource(R.drawable.players_icon)
-    val Statistics @Composable get() = painterResource(R.drawable.statistics_icon)
-    val Moments @Composable get() = painterResource(R.drawable.top_moments_icon)
-    val Map @Composable get() = painterResource(R.drawable.map_icon)
-}
+import com.example.darts.ui.theme.AccentGreen
+import com.example.darts.ui.theme.AppIcons
+import com.example.darts.ui.theme.BlackPrimary
 
 // -------------------- DATA --------------------
 
@@ -61,7 +54,7 @@ fun HomeScreen(
         MenuItemData("Players", "Manage friends and rivals", AppIcons.Players, onViewPlayers),
         MenuItemData("Statistics", "Performance & trends", AppIcons.Statistics, onViewStats),
         MenuItemData("Moments", "Captured highlights", AppIcons.Moments, onViewMoments),
-        MenuItemData("Map", "Nearby dart boards", AppIcons.Map, onViewMap)
+        MenuItemData("Map", "Where you've played", AppIcons.Map, onViewMap)
     )
 
     Column(
@@ -101,7 +94,7 @@ fun HomeScreen(
 
             PrimaryActionButton(
                 text = "START GAME",
-                subtitle = "New 501 or Cricket match",
+                subtitle = "New X01, Cricket or Halve It match",
                 onClick = onStartGame
             )
 
@@ -109,7 +102,7 @@ fun HomeScreen(
 
             Text(
                 text = "MAIN MENU",
-                color = Color(0xFF76B947),
+                color = AccentGreen,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.ExtraBold,
                 letterSpacing = 1.sp,
@@ -117,7 +110,7 @@ fun HomeScreen(
             )
 
             menuItems.forEach { item ->
-                MenuItem(item.title, item.subtitle, item.icon, item.onClick)
+                HomeMenuCard(item.title, item.subtitle, item.icon, item.onClick)
                 Spacer(modifier = Modifier.height(12.dp))
             }
 
@@ -130,8 +123,8 @@ fun HomeScreen(
 
 @Composable
 fun PrimaryActionButton(
-    text: String = "START GAME",
-    subtitle: String = "New 501 or Cricket match",
+    text: String,
+    subtitle: String,
     onClick: () -> Unit
 ) {
     Box(
@@ -147,9 +140,9 @@ fun PrimaryActionButton(
                     )
                 )
             )
-            .clickable { onClick() }
+            .clickable(onClick = onClick)
     ) {
-        // Watermarked Dart XML bleeding off the right edge
+        // Watermark dart bleeding off the right edge
         Icon(
             painter = painterResource(id = R.drawable.ic_dart),
             contentDescription = null,
@@ -170,7 +163,7 @@ fun PrimaryActionButton(
             Box(
                 modifier = Modifier
                     .size(54.dp)
-                    .background(Color(0xFF0B0F0C), RoundedCornerShape(16.dp)),
+                    .background(BlackPrimary, RoundedCornerShape(16.dp)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
@@ -186,14 +179,14 @@ fun PrimaryActionButton(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = text,
-                    color = Color(0xFF0B0F0C),
+                    color = BlackPrimary,
                     fontSize = 21.sp,
                     fontWeight = FontWeight.Black,
                     letterSpacing = 0.5.sp
                 )
                 Text(
                     text = subtitle,
-                    color = Color(0xFF0B0F0C).copy(alpha = 0.75f),
+                    color = BlackPrimary.copy(alpha = 0.75f),
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold
                 )
@@ -203,7 +196,7 @@ fun PrimaryActionButton(
 }
 
 @Composable
-fun MenuItem(
+fun HomeMenuCard(
     title: String,
     subtitle: String,
     icon: Painter,
@@ -214,7 +207,7 @@ fun MenuItem(
             .fillMaxWidth()
             .clip(RoundedCornerShape(20.dp))
             .background(Color(0xFF1A1A1A))
-            .clickable { onClick() }
+            .clickable(onClick = onClick)
             .padding(horizontal = 20.dp, vertical = 20.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -227,7 +220,7 @@ fun MenuItem(
             Icon(
                 painter = icon,
                 contentDescription = title,
-                tint = Color(0xFF76B947),
+                tint = AccentGreen,
                 modifier = Modifier.size(24.dp)
             )
         }

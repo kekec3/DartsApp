@@ -7,14 +7,18 @@ import android.net.Uri
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.darts.repository.DartsExportRepository
+import com.example.darts.db.repositories.DartsExportRepository
 import com.example.darts.network.NearbyManager
+import com.example.darts.network.NearbyStatus
 import com.google.gson.JsonSyntaxException
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.EOFException
+import java.io.IOException
 import java.util.zip.ZipException
 import javax.inject.Inject
 
@@ -58,11 +62,13 @@ class GameImportViewModel @Inject constructor(
         _uiState.update { it.copy(isProcessing = true, errorMessage = null) }
         viewModelScope.launch {
             try {
-                context.contentResolver.openInputStream(uri)?.use { inputStream ->
-                    val rawContent = inputStream.bufferedReader().use { it.readText() }.trim()
-                    pendingRawPayload = rawContent
-                    _uiState.update { it.copy(isProcessing = false, parsedPayloadText = "[Imported File Data]") }
+                val rawContent = withContext(Dispatchers.IO) {
+                    context.contentResolver.openInputStream(uri)
+                        ?.use { inputStream -> inputStream.bufferedReader().use { it.readText() }.trim() }
+                        ?: throw IOException("Cannot open $uri")
                 }
+                pendingRawPayload = rawContent
+                _uiState.update { it.copy(isProcessing = false, parsedPayloadText = "[Imported File Data]") }
             } catch (e: Exception) {
                 _uiState.update { it.copy(isProcessing = false, errorMessage = "Failed to read file.") }
             }
@@ -70,7 +76,7 @@ class GameImportViewModel @Inject constructor(
     }
 
     // -------------------------------------------------------
-    // NEARBY QR IMPORT (REPLACES HTTP DOWNLOAD)
+    // NEARBY QR IMPORT
     // -------------------------------------------------------
     fun processQrCodeScanResult(context: Context, token: String) {
         // Basic sanity check to ensure we scanned a Darts app QR
@@ -88,31 +94,36 @@ class GameImportViewModel @Inject constructor(
         if (nearbyManager == null) nearbyManager = NearbyManager(context)
 
         // Start discovery matching ONLY the token scanned from the QR
-        nearbyManager?.startDiscovery(
-            targetToken = token,
-            onPayloadReceived = { payload ->
-                viewModelScope.launch {
-                    pendingRawPayload = payload
-                    _uiState.update {
-                        it.copy(
-                            isQrImportDetected = true,
-                            parsedPayloadText = "[Nearby Peer-to-Peer Data]",
-                            isProcessing = false
-                        )
-                    }
-                    //_uiEvents.send(ImportUiEvent.ShowToast("Data received, confirm to import!"))
-                }
-            },
-            onStatus = { status ->
-                viewModelScope.launch {
-                    if (status.contains("Failed") || status.contains("Denied")) {
-                        // Let the user retry the scan after a genuine failure.
-                        activeDiscoveryToken = null
-                        _uiState.update { it.copy(isProcessing = false, errorMessage = status) }
-                    }
+        nearbyManager?.startDiscovery(targetToken = token) { status ->
+            viewModelScope.launch { onNearbyStatus(status) }
+        }
+    }
+
+    private fun onNearbyStatus(status: NearbyStatus) {
+        when (status) {
+            is NearbyStatus.PayloadReceived -> {
+                pendingRawPayload = status.payload
+                _uiState.update {
+                    it.copy(
+                        isQrImportDetected = true,
+                        parsedPayloadText = "[Nearby Peer-to-Peer Data]",
+                        isProcessing = false
+                    )
                 }
             }
-        )
+
+            is NearbyStatus.Failed -> resetDiscoveryIfWaiting(status.message)
+            is NearbyStatus.Disconnected -> resetDiscoveryIfWaiting(status.message)
+            is NearbyStatus.Info -> Unit
+        }
+    }
+
+    /** A failure or disconnect before the payload arrived: let the user retry the scan. */
+    private fun resetDiscoveryIfWaiting(message: String) {
+        if (pendingRawPayload != null) return
+        nearbyManager?.stopAll()
+        activeDiscoveryToken = null
+        _uiState.update { it.copy(isProcessing = false, errorMessage = message) }
     }
 
     // -------------------------------------------------------

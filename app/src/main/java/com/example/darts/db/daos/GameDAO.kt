@@ -13,17 +13,11 @@ interface GameDAO {
     @Query("SELECT * FROM games")
     fun getAllGames() : Flow<List<Game>>
 
-    @Query("SELECT * FROM games g JOIN participate p ON g.idBattle = p.idBattle WHERE p.idPlayer = :player")
-    fun getAllGamesByPlayer(player: Int) : Flow<List<Game>>?
-
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun addGame(game: Game): Long
 
     @Query("SELECT * FROM games WHERE idBattle = :battleId")
     fun getAllGamesByBattle(battleId: Int): Flow<List<Game>>
-
-    @Query("UPDATE games SET location = :coords WHERE idGame = :gameId")
-    suspend fun updateLocation(gameId: Int, coords: String)
 
     @Query("SELECT * FROM games WHERE idGame = :id")
     suspend fun getGameById(id: Int): Game?

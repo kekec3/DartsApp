@@ -1,6 +1,6 @@
 package com.example.darts.db.repositories
 
-import com.example.darts.db.dao.StatDao
+import com.example.darts.db.daos.StatDao
 import com.example.darts.db.entities.PlayerCareerStats
 import com.example.darts.db.entities.PlayerLegStats
 import io.mockk.*
@@ -38,7 +38,7 @@ class StatRepositoryTest {
 
         val result = repository.saveLegStats(rows)
 
-        coVerify { statDao.insertLegStats(rows) }
+        coVerify { statDao.replaceLegStats(1, 1, rows) }
         assertEquals(rows, result)
     }
 
@@ -66,15 +66,15 @@ class StatRepositoryTest {
         assertTrue(result.isEmpty())
     }
 
-    // ── observeLegStatsForPlayer ────────────────────────────────────────
+    // ── observeX01LegStatsForPlayer ────────────────────────────────────────
 
     @Test
-    fun `observeLegStatsForPlayer delegates to dao`() {
-        every { statDao.observeLegStatsForPlayer(1) } returns flowOf(emptyList())
+    fun `observeX01LegStatsForPlayer delegates to dao`() {
+        every { statDao.observeX01LegStatsForPlayer(1) } returns flowOf(emptyList())
 
-        val flow = repository.observeLegStatsForPlayer(1)
+        val flow = repository.observeX01LegStatsForPlayer(1)
 
-        verify { statDao.observeLegStatsForPlayer(1) }
+        verify { statDao.observeX01LegStatsForPlayer(1) }
         assertNotNull(flow)
     }
 

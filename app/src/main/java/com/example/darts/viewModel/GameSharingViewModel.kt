@@ -11,13 +11,15 @@ import androidx.core.content.FileProvider
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.darts.db.entities.Player
-import com.example.darts.repository.DartsExportRepository
+import com.example.darts.db.repositories.DartsExportRepository
 import com.example.darts.network.NearbyManager
+import com.example.darts.network.NearbyStatus
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import java.io.File
+import java.util.UUID
 import javax.inject.Inject
 
 sealed interface ShareUiState {
@@ -57,7 +59,7 @@ class GameSharingViewModel @Inject constructor(
     private var nearbyManager: NearbyManager? = null
 
     // -------------------------------------------------------
-    // NEARBY SHARING (REPLACES WLAN SERVER)
+    // NEARBY SHARING
     // -------------------------------------------------------
     fun startNearbyAdvertising(context: Context, player: Player) {
         viewModelScope.launch {
@@ -67,13 +69,21 @@ class GameSharingViewModel @Inject constructor(
                 val fullPayload = repository.exportPlayerToCompressedFileString(player.idPlayer)
 
                 // 1. Generate a high-entropy, short dynamic token
-                val randomToken = "DARTS_${java.util.UUID.randomUUID().toString().take(6).uppercase()}"
+                val randomToken = "DARTS_${UUID.randomUUID().toString().take(6).uppercase()}"
 
                 if (nearbyManager == null) nearbyManager = NearbyManager(context)
 
                 // 2. Advertise using the dynamic token
                 nearbyManager?.startAdvertising(randomToken, fullPayload) { status ->
-                    viewModelScope.launch { _uiEvents.send(ShareUiEvent.ShowToast(status)) }
+                    val message = when (status) {
+                        is NearbyStatus.Info -> status.message
+                        is NearbyStatus.Failed -> status.message
+                        is NearbyStatus.Disconnected -> status.message
+                        is NearbyStatus.PayloadReceived -> null // the sender never receives
+                    }
+                    if (message != null) {
+                        viewModelScope.launch { _uiEvents.send(ShareUiEvent.ShowToast(message)) }
+                    }
                 }
 
                 // 3. Update the QR code payload to display this token
@@ -119,6 +129,12 @@ class GameSharingViewModel @Inject constructor(
             }
         }
     }
+
+    /** Called once the UI has shown an [ShareUiState.Error]. */
+    fun dismissError() {
+        if (_uiState.value is ShareUiState.Error) _uiState.value = ShareUiState.Idle
+    }
+
     fun stopNearbySharing() {
         nearbyManager?.stopAll()
     }

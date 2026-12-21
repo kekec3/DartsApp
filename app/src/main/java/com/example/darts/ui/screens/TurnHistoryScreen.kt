@@ -1,9 +1,12 @@
 package com.example.darts.ui.screens
 
+import com.example.darts.ui.theme.BlackPrimary
+import com.example.darts.ui.theme.BlackSurface
+import com.example.darts.ui.theme.DividerColor
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -28,7 +31,7 @@ fun TurnHistoryScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(ScreenBg)
+            .background(BlackPrimary)
             .systemBarsPadding()
     ) {
         // ── Header ────────────────────────────────────────────────────────────
@@ -80,10 +83,10 @@ fun TurnHistoryScreen(
             LazyColumn(
                 modifier        = Modifier.fillMaxSize(),
                 contentPadding  = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                reverseLayout   = true   // most recent turn at the top
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                itemsIndexed(turns) { _, turn ->
+                // Most recent turn at the top
+                items(turns.asReversed(), key = { it.turnNumber }) { turn ->
                     TurnHistoryCard(turn = turn)
                 }
             }
@@ -97,7 +100,7 @@ fun TurnHistoryScreen(
 private fun TurnHistoryCard(turn: TurnSummary) {
     Surface(
         shape    = RoundedCornerShape(16.dp),
-        color    = CardInactive,
+        color    = BlackSurface,
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(

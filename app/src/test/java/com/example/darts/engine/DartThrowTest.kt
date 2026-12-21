@@ -90,9 +90,15 @@ class DartThrowTest {
     }
 
     @Test
-    fun `isTriple returns true for bullseye`() {
+    fun `isTriple returns false for bullseye`() {
         val dart = DartThrow(25, Multiplier.DOUBLE)
-        assertTrue(dart.isTriple())
+        assertFalse(dart.isTriple())
+    }
+
+    @Test
+    fun `isDouble returns false for outer bull`() {
+        val dart = DartThrow(25, Multiplier.SINGLE)
+        assertFalse(dart.isDouble())
     }
 
     @Test

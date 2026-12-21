@@ -16,7 +16,6 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
-import androidx.annotation.RequiresApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -48,15 +47,12 @@ import dagger.hilt.android.AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     private val importViewModel: GameImportViewModel by viewModels()
 
-    // Activity Result Launcher to handle the dynamic local-sharing permissions popup
     private val requestPermissionsLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
     ) { permissions ->
-        // Filter out exactly which permissions were rejected by the OS
         val deniedPermissions = permissions.filterValues { !it }.keys
 
         if (deniedPermissions.isNotEmpty()) {
-            // Clean up the string so it's easy to read in a Toast
             val missingNames = deniedPermissions.joinToString(", ") { it.substringAfterLast(".") }
 
             Toast.makeText(
@@ -69,17 +65,13 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    @RequiresApi(Build.VERSION_CODES.O)
     override fun onCreate(savedInstanceState: Bundle?) {
-        // Install Android 12+ SplashScreen API wrapper
         val splashScreen = installSplashScreen()
 
         super.onCreate(savedInstanceState)
 
-        // Enable edge-to-edge drawing
         enableEdgeToEdge()
 
-        // Custom Exit Animation: Dartboard Spin & Scale
         splashScreen.setOnExitAnimationListener { splashScreenViewProvider ->
             val splashView = splashScreenViewProvider.iconView
 
@@ -96,10 +88,8 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        // Handle incoming intent data for Cold Starts (.darts files)
-        handleIncomingIntent(intent)
+        if (savedInstanceState == null) handleIncomingIntent(intent)
 
-        // Request necessary Bluetooth, Wi-Fi, and Location permissions for Nearby Connections
         checkAndRequestNearbyPermissions()
 
         setContent {

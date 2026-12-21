@@ -1,5 +1,6 @@
 package com.example.darts.ui.screens
 
+import com.example.darts.ui.theme.AccentGreen
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -7,13 +8,12 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CameraAlt
-import androidx.compose.material.icons.filled.KeyboardArrowLeft
-import androidx.compose.material.icons.filled.List
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material3.*
@@ -21,18 +21,20 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.darts.db.entities.Game
+import com.example.darts.engine.GameMode
+import com.example.darts.ui.components.GradientActionButton
+import com.example.darts.utils.formatStoredDate
 import com.example.darts.viewModel.GameCreationViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun GameCreateScreen(
+fun BattleLobbyScreen(
     battleId: Int,
     viewModel: GameCreationViewModel,
     onNewGame: () -> Unit,
@@ -63,7 +65,7 @@ fun GameCreateScreen(
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(
-                            imageVector = Icons.Default.KeyboardArrowLeft,
+                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
                             contentDescription = "Back",
                             tint = Color.White,
                             modifier = Modifier.size(32.dp)
@@ -73,9 +75,9 @@ fun GameCreateScreen(
                 actions = {
                     IconButton(onClick = { isMapView = !isMapView }) {
                         Icon(
-                            imageVector = if (isMapView) Icons.Default.List else Icons.Default.Place,
+                            imageVector = if (isMapView) Icons.AutoMirrored.Filled.List else Icons.Default.Place,
                             contentDescription = "Toggle View",
-                            tint = if (isMapView) Color(0xFF76B947) else Color.White
+                            tint = if (isMapView) AccentGreen else Color.White
                         )
                     }
                 },
@@ -97,8 +99,7 @@ fun GameCreateScreen(
                     ) {
                         Spacer(modifier = Modifier.height(16.dp))
 
-                        // Header card now properly triggers Battle Summary
-                        MatchSummaryHeader(
+                        BattleOverviewCard(
                             gameCount = games.size,
                             onClick = { onBattleSummary(battleId) }
                         )
@@ -107,7 +108,7 @@ fun GameCreateScreen(
 
                         Text(
                             text = "GAMES HISTORY",
-                            color = Color(0xFF76B947),
+                            color = AccentGreen,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.ExtraBold,
                             letterSpacing = 1.2.sp
@@ -140,68 +141,29 @@ fun GameCreateScreen(
             }
         }
 
-        Box(
+        GradientActionButton(
+            text = "NEW GAME",
+            icon = Icons.Default.Add,
+            height = 56.dp,
+            fontSize = 16.sp,
+            showWatermark = false,
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(20.dp)
-                .height(56.dp)
-                .wrapContentWidth()
-                .clip(CircleShape)
-                .background(
-                    Brush.horizontalGradient(
-                        listOf(
-                            Color(0xFF8CDB00),
-                            Color(0xFF5CA300)
-                        )
-                    )
-                )
-                .clickable { onNewGame() }
-        ) {
-
-            Row(
-                modifier = Modifier
-                    .fillMaxHeight()
-                    .padding(start = 6.dp, end = 20.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                // High-contrast dark badge with plus icon
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .background(Color(0xFF0B0F0C), CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Add,
-                        contentDescription = "New Game",
-                        tint = Color(0xFF8CDB00),
-                        modifier = Modifier.size(26.dp)
-                    )
-                }
-
-                Spacer(modifier = Modifier.width(12.dp))
-
-                Text(
-                    text = "NEW GAME",
-                    color = Color(0xFF0B0F0C),
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Black,
-                    letterSpacing = 0.8.sp
-                )
-            }
-        }
+                .padding(20.dp),
+            onClick = onNewGame
+        )
     }
 }
 
 @Composable
-fun MatchSummaryHeader(gameCount: Int, onClick: () -> Unit) {
+private fun BattleOverviewCard(gameCount: Int, onClick: () -> Unit) {
     Card(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
             .clickable { onClick() },
         colors = CardDefaults.cardColors(containerColor = Color(0xFF1A1A1A)),
-        border = BorderStroke(1.dp, Color(0xFF76B947).copy(alpha = 0.2f))
+        border = BorderStroke(1.dp, AccentGreen.copy(alpha = 0.2f))
     ) {
         Row(
             modifier = Modifier.padding(20.dp),
@@ -212,13 +174,13 @@ fun MatchSummaryHeader(gameCount: Int, onClick: () -> Unit) {
                 Text("$gameCount games recorded", color = Color.Gray, fontSize = 13.sp)
             }
             Surface(
-                color = Color(0xFF76B947).copy(alpha = 0.1f),
+                color = AccentGreen.copy(alpha = 0.1f),
                 shape = RoundedCornerShape(8.dp)
             ) {
                 Text(
                     text = "VIEW STATS",
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                    color = Color(0xFF76B947),
+                    color = AccentGreen,
                     fontWeight = FontWeight.Bold,
                     fontSize = 11.sp
                 )
@@ -228,11 +190,12 @@ fun MatchSummaryHeader(gameCount: Int, onClick: () -> Unit) {
 }
 
 @Composable
-fun GameItem(
+private fun GameItem(
     game: Game,
     onClick: () -> Unit,
     onMomentsTimelineClick: () -> Unit
 ) {
+    val mode = GameMode.fromType(game.type)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -248,17 +211,17 @@ fun GameItem(
                 .background(Color(0xFF252525), RoundedCornerShape(10.dp)),
             contentAlignment = Alignment.Center
         ) {
-            Text(game.type.take(1).uppercase(), color = Color(0xFF76B947), fontWeight = FontWeight.Black, fontSize = 18.sp)
+            Text(mode.displayName.take(1), color = AccentGreen, fontWeight = FontWeight.Black, fontSize = 18.sp)
         }
         Spacer(modifier = Modifier.width(16.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text("Game #${game.idGame}", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (game.location.isNotEmpty() && game.location != "0.0,0.0") {
-                    Icon(Icons.Default.LocationOn, null, tint = Color(0xFF76B947), modifier = Modifier.size(12.dp))
+                    Icon(Icons.Default.LocationOn, null, tint = AccentGreen, modifier = Modifier.size(12.dp))
                     Spacer(modifier = Modifier.width(4.dp))
                 }
-                Text("${game.type} • ${game.date}", color = Color.Gray, fontSize = 13.sp)
+                Text("${mode.displayName} • ${formatStoredDate(game.date)}", color = Color.Gray, fontSize = 13.sp)
             }
         }
 
@@ -271,7 +234,7 @@ fun GameItem(
             Icon(
                 imageVector = Icons.Default.CameraAlt,
                 contentDescription = "View Timeline",
-                tint = Color(0xFF76B947),
+                tint = AccentGreen,
                 modifier = Modifier.size(20.dp)
             )
         }
@@ -279,11 +242,11 @@ fun GameItem(
 }
 
 @Composable
-fun EmptyGamesPlaceholder() {
+private fun EmptyGamesPlaceholder() {
     Box(modifier = Modifier.fillMaxWidth().padding(top = 60.dp), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text("No games yet", color = Color.DarkGray, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-            Text("Tap + to start the first leg", color = Color.Gray, fontSize = 14.sp)
+            Text("Tap NEW GAME to start the first match", color = Color.Gray, fontSize = 14.sp)
         }
     }
 }

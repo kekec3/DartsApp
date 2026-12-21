@@ -33,14 +33,12 @@ class MapViewModel @Inject constructor(
         viewModelScope.launch {
             val battleId = mapRoute.battleId
 
-            // 1. Dobijamo Flow iz repozitorijuma
             val gamesFlow = if (battleId == null) {
                 repository.getAllGames()
             } else {
                 repository.getGamesByBattle(battleId)
             }
 
-            // 2. Skupljamo (collect) podatke iz Flow-a i stavljamo ih u _games
             gamesFlow.collect { gamesList ->
                 _games.value = gamesList
             }

@@ -9,7 +9,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -23,6 +23,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import com.example.darts.ui.theme.AccentGreen
+import com.example.darts.ui.theme.DividerColor
 import com.example.darts.viewModel.BattlePlayerStats
 import com.example.darts.viewModel.BattleSummaryViewModel
 
@@ -51,14 +53,14 @@ fun BattleSummaryScreen(
             navigationIcon = {
                 IconButton(onClick = onBack) {
                     Icon(
-                        imageVector = Icons.Default.KeyboardArrowLeft,
+                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
                         contentDescription = "Back",
                         tint = Color.White,
                         modifier = Modifier.size(32.dp)
                     )
                 }
             },
-            colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
+            colors = TopAppBarDefaults.topAppBarColors(
                 containerColor = MaterialTheme.colorScheme.background
             )
         )
@@ -69,7 +71,7 @@ fun BattleSummaryScreen(
                 .padding(horizontal = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // Main Battle Champion Banner
+            // Battle champion banner
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),
@@ -91,7 +93,7 @@ fun BattleSummaryScreen(
                                 imageVector = Icons.Default.EmojiEvents,
                                 contentDescription = "Battle Champion",
                                 modifier = Modifier.size(44.dp),
-                                tint = Color(0xFF76B947)
+                                tint = AccentGreen
                             )
                         }
                     }
@@ -121,12 +123,12 @@ fun BattleSummaryScreen(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // Ranked Multi-Player Battle Leaderboard
+            // Ranked leaderboard
             LazyColumn(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                itemsIndexed(state.players) { index, playerStats ->
+                itemsIndexed(state.players, key = { _, player -> player.playerId }) { index, playerStats ->
                     BattlePlayerCard(
                         rank = index + 1,
                         playerStats = playerStats
@@ -143,7 +145,7 @@ fun BattleSummaryScreen(
                     .height(56.dp)
                     .padding(bottom = 8.dp),
                 shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF76B947))
+                colors = ButtonDefaults.buttonColors(containerColor = AccentGreen)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.Home, contentDescription = null, tint = Color.Black)
@@ -166,7 +168,7 @@ fun BattlePlayerCard(
     playerStats: BattlePlayerStats
 ) {
     val rankColor = when (rank) {
-        1 -> Color(0xFF76B947)
+        1 -> AccentGreen
         2 -> Color(0xFFC0C0C0)
         3 -> Color(0xFFCD7F32)
         else -> Color.White
@@ -203,7 +205,7 @@ fun BattlePlayerCard(
 
                 Surface(
                     shape = RoundedCornerShape(8.dp),
-                    color = Color(0xFF76B947)
+                    color = AccentGreen
                 ) {
                     Text(
                         text = "${playerStats.matchesWon} ${if (playerStats.matchesWon == 1) "Match Win" else "Match Wins"}",
@@ -217,7 +219,7 @@ fun BattlePlayerCard(
 
             HorizontalDivider(
                 modifier = Modifier.padding(vertical = 10.dp),
-                color = Color(0xFF2A2F2A)
+                color = DividerColor
             )
 
             Row(

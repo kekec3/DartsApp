@@ -1,11 +1,11 @@
-package com.example.darts.viewModel.states
+package com.example.darts.engine
 
 import com.example.darts.db.entities.Player
 
 data class PlayerStateX01(
-    val player: Player,
+    override val player: Player,
     val score: Int = 501,
-    val legsWon: Int = 0,
+    override val legsWon: Int = 0,
     val lastScore: Int = 0,
     val dartsThrown: Int = 0,
 

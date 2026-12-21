@@ -1,6 +1,7 @@
 package com.example.darts.ui.screens.score_entry
 
 import android.Manifest
+import android.util.Log
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
@@ -24,10 +25,14 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.*
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.util.lerp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.darts.engine.DartRecommendationEngine
 import com.example.darts.engine.DartTarget
 import com.google.accompanist.permissions.ExperimentalPermissionsApi
@@ -44,7 +49,7 @@ fun CameraArRecommendationScreen(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val cameraPermissionState = rememberPermissionState(Manifest.permission.CAMERA)
 
     val checkoutPath = remember(remainingScore) {
@@ -69,12 +74,14 @@ fun CameraArRecommendationScreen(
         }
     }
 
+    // One 3-second stage per recommended dart.
+    val stages = darts.size.coerceAtLeast(1)
     val transition = rememberInfiniteTransition(label = "ar_hud_cinematics")
     val masterTimeline by transition.animateFloat(
         initialValue = 0f,
-        targetValue = 3f,
+        targetValue = stages.toFloat(),
         animationSpec = infiniteRepeatable(
-            animation = tween(9000, easing = LinearEasing),
+            animation = tween(3000 * stages, easing = LinearEasing),
             repeatMode = RepeatMode.Restart
         ), label = "timeline"
     )
@@ -88,42 +95,53 @@ fun CameraArRecommendationScreen(
 
     Box(modifier = modifier.fillMaxSize()) {
         if (cameraPermissionState.status.isGranted) {
-            AndroidView(
-                modifier = Modifier.fillMaxSize(),
-                factory = { ctx ->
-                    PreviewView(ctx).apply {
-                        implementationMode = PreviewView.ImplementationMode.COMPATIBLE
-                        scaleType = PreviewView.ScaleType.FILL_CENTER
-                    }
-                },
-                update = { view ->
-                    val providerFuture = ProcessCameraProvider.getInstance(context)
-                    providerFuture.addListener({
-                        val provider = providerFuture.get()
-                        val preview = Preview.Builder().build().also {
-                            it.surfaceProvider = view.surfaceProvider
-                        }
-                        try {
-                            provider.unbindAll()
-                            provider.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA, preview)
-                        } catch (e: Exception) {
-                            e.printStackTrace()
-                        }
-                    }, ContextCompat.getMainExecutor(context))
+            val previewView = remember {
+                PreviewView(context).apply {
+                    implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+                    scaleType = PreviewView.ScaleType.FILL_CENTER
                 }
-            )
+            }
+
+            // Bind the camera while the overlay is shown and release it when it closes;
+            // it would otherwise stay on until the whole game screen is destroyed.
+            DisposableEffect(lifecycleOwner) {
+                var disposed = false
+                var boundProvider: ProcessCameraProvider? = null
+                val providerFuture = ProcessCameraProvider.getInstance(context)
+                providerFuture.addListener({
+                    if (disposed) return@addListener
+                    val provider = providerFuture.get()
+                    val preview = Preview.Builder().build().also {
+                        it.surfaceProvider = previewView.surfaceProvider
+                    }
+                    try {
+                        provider.unbindAll()
+                        provider.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA, preview)
+                        boundProvider = provider
+                    } catch (e: Exception) {
+                        Log.e("CameraAr", "Camera binding failed", e)
+                    }
+                }, ContextCompat.getMainExecutor(context))
+
+                onDispose {
+                    disposed = true
+                    boundProvider?.unbindAll()
+                }
+            }
+
+            AndroidView(modifier = Modifier.fillMaxSize(), factory = { previewView })
         }
 
         Canvas(modifier = Modifier.fillMaxSize()) {
             val center = Offset(size.width / 2f, size.height / 2f - 60f)
-            val R = size.width * 0.44f
+            val boardRadius = size.width * 0.44f
 
-            val bInner = R * 0.04f
-            val bOuter = R * 0.09f
-            val tInner = R * 0.54f
-            val tOuter = R * 0.64f
-            val dInner = R * 0.91f
-            val dOuter = R * 1.00f
+            val bInner = boardRadius * 0.04f
+            val bOuter = boardRadius * 0.09f
+            val tInner = boardRadius * 0.54f
+            val tOuter = boardRadius * 0.64f
+            val dInner = boardRadius * 0.91f
+            val dOuter = boardRadius * 1.00f
 
             // 1. Grid Overlay Background
             drawHighVisHoloGrid(center, bInner, bOuter, tInner, tOuter, dInner, dOuter)
@@ -187,8 +205,8 @@ fun CameraArRecommendationScreen(
                 val handOrigin = Offset(size.width / 2f, size.height + 150f)
 
                 if (isTargetActiveNow && currentStageTimeline >= 0.25f) {
-                    val currentX = androidx.compose.ui.util.lerp(handOrigin.x, targetHit.x, flightProgress)
-                    val linearY = androidx.compose.ui.util.lerp(handOrigin.y, targetHit.y, flightProgress)
+                    val currentX = lerp(handOrigin.x, targetHit.x, flightProgress)
+                    val linearY = lerp(handOrigin.y, targetHit.y, flightProgress)
                     val arcHeight = 400f
                     val currentY = linearY - (sin(flightProgress * Math.PI).toFloat() * arcHeight)
                     val currentPos = Offset(currentX, currentY)
@@ -229,7 +247,7 @@ fun CameraArRecommendationScreen(
                         )
                     }
 
-                    drawFloatingTelemetry(textMeasurer, targetHit, dartTarget.name, index + 1, currentStageTimeline, impactProgress)
+                    drawTelemetryLeader(targetHit, currentStageTimeline)
                 } else if (hasBeenThrown) {
                     drawLine(
                         color = Color.White.copy(alpha = 0.35f),
@@ -294,7 +312,7 @@ private fun DrawScope.drawAR3DBlock(
         val currentYOffset = stepRatio * totalHeightOffset
 
         val layerShading = color.copy(alpha = 0.85f).compositeOver(
-            Color.Black.copy(alpha = androidx.compose.ui.util.lerp(0.90f, 0.05f, stepRatio))
+            Color.Black.copy(alpha = lerp(0.90f, 0.05f, stepRatio))
         )
         withTransform({
             translate(0f, currentYOffset)
@@ -320,7 +338,7 @@ private fun DrawScope.drawAR3DCircle(center: Offset, radius: Float, color: Color
         val currentYOffset = stepRatio * totalHeightOffset
 
         val layerShading = color.copy(alpha = 0.85f).compositeOver(
-            Color.Black.copy(alpha = androidx.compose.ui.util.lerp(0.90f, 0.05f, stepRatio))
+            Color.Black.copy(alpha = lerp(0.90f, 0.05f, stepRatio))
         )
         withTransform({
             translate(0f, currentYOffset)
@@ -347,7 +365,7 @@ private fun DrawScope.drawLockOnBrackets(target: Offset, lockProgress: Float, is
     drawLine(c, target + Offset(size, -size), target + Offset(size - 15f, -size), strokeWidth)
     drawLine(c, target + Offset(size, -size), target + Offset(size, -size + 15f), strokeWidth)
     drawLine(c, target + Offset(-size, size), target + Offset(-size + 15f, size), strokeWidth)
-    drawLine(c, target + Offset(-size, size), target + Offset(-size, -size + 15f), strokeWidth)
+    drawLine(c, target + Offset(-size, size), target + Offset(-size, size - 15f), strokeWidth)
     drawLine(c, target + Offset(size, size), target + Offset(size - 15f, size), strokeWidth)
     drawLine(c, target + Offset(size, size), target + Offset(size, size - 15f), strokeWidth)
 }
@@ -361,8 +379,8 @@ private fun DrawScope.drawHighVisYellowMultiplier(
     val textStyle = TextStyle(
         color = Color(0xFFFFEA00),
         fontSize = 29.sp,
-        fontWeight = androidx.compose.ui.text.font.FontWeight.Black,
-        fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace
+        fontWeight = FontWeight.Black,
+        fontFamily = FontFamily.Monospace
     )
 
     val textLayoutResult = measurer.measure(text, textStyle)
@@ -376,7 +394,7 @@ private fun DrawScope.drawHighVisYellowMultiplier(
         val yOffset = depthRatio * 8f * progress
 
         val depthColorShading = Color(0xFFFFEA00).copy(alpha = 0.85f * progress).compositeOver(
-            Color.Black.copy(alpha = androidx.compose.ui.util.lerp(0.90f, 0.35f, depthRatio))
+            Color.Black.copy(alpha = lerp(0.90f, 0.35f, depthRatio))
         )
 
         withTransform({
@@ -386,17 +404,11 @@ private fun DrawScope.drawHighVisYellowMultiplier(
         }
     }
 
-    withTransform({
-        translate(0f, 0f)
-    }) {
-        drawText(measurer, text, textTopLeft, style = textStyle.copy(color = Color.White.copy(alpha = progress)))
-    }
+    drawText(measurer, text, textTopLeft, style = textStyle.copy(color = Color.White.copy(alpha = progress)))
 }
 
-private fun DrawScope.drawFloatingTelemetry(
-    measurer: TextMeasurer, target: Offset,
-    label: String, dartNum: Int, stageTime: Float, impactProgress: Float
-) {
+/** Short leader line from the active target towards the top right. */
+private fun DrawScope.drawTelemetryLeader(target: Offset, stageTime: Float) {
     if (stageTime < 0.20f) return
     val boxOffset = target + Offset(60f, -80f)
     drawLine(Color(0xFF00FFCC).copy(0.5f), target, boxOffset + Offset(0f, 30f), 1f)
@@ -411,7 +423,7 @@ private fun DrawScope.drawGlobalHUDSystemPanel(
     val baseTextStyle = TextStyle(
         color = Color(0xFF00FFCC),
         fontSize = 11.sp,
-        fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace
+        fontFamily = FontFamily.Monospace
     )
 
     val panelTopLeft = Offset(24f, 80f)
@@ -424,7 +436,7 @@ private fun DrawScope.drawGlobalHUDSystemPanel(
     val headerTextStyle = baseTextStyle.copy(
         color = if (hasOutshot) Color.White.copy(alpha = 0.75f) else Color(0xFFFF5336),
         fontSize = 10.sp,
-        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold
+        fontWeight = FontWeight.Bold
     )
 
     val headerText = if (hasOutshot) "SEQUENCED CHECKOUT PATH:" else "CHECKOUT STATUS:"
@@ -435,7 +447,7 @@ private fun DrawScope.drawGlobalHUDSystemPanel(
         val text = "NO OUTSHOT AVAILABLE ($remainingScore PTS)"
         val style = baseTextStyle.copy(
             color = Color(0xFFFF5336),
-            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold
+            fontWeight = FontWeight.Bold
         )
         listOf(Pair(text, style))
     } else {
@@ -444,7 +456,7 @@ private fun DrawScope.drawGlobalHUDSystemPanel(
             val stepColor = if (isCurrent) Color(0xFF00FFCC) else if (idx < activeIdx) Color.White.copy(0.5f) else Color.White
             val prefix = if (isCurrent) "► DART ${idx + 1}:" else "  DART ${idx + 1}:"
             val text = "$prefix ${dart.name} (${dart.score} pts)"
-            Pair(text, baseTextStyle.copy(color = stepColor, fontWeight = if (isCurrent) androidx.compose.ui.text.font.FontWeight.Bold else androidx.compose.ui.text.font.FontWeight.Normal))
+            Pair(text, baseTextStyle.copy(color = stepColor, fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal))
         }
     }
 

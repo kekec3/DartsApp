@@ -15,7 +15,6 @@ class BattleRepository @Inject constructor(
     private val participateDao: ParticipateDAO,
     private val playerDao: PlayerDAO
 ) {
-    // Get all available players for selection
     fun getAllPlayers(): Flow<List<Player>> = playerDao.getAllPlayers()
 
     suspend fun createBattleWithPlayers(name: String, playerIds: List<Int>): Int {
@@ -25,13 +24,13 @@ class BattleRepository @Inject constructor(
         )
         val battleId = battleDao.insertBattle(battle).toInt()
 
-        for(p in playerIds){
+        for (p in playerIds) {
             participateDao.addParticipation(Participate(idBattle = battleId, idPlayer = p))
         }
         return battleId
     }
 
-    suspend fun insertPlayer(player:Player) : Long{
+    suspend fun insertPlayer(player: Player): Long {
         return playerDao.addPlayer(player)
     }
 
@@ -39,14 +38,14 @@ class BattleRepository @Inject constructor(
 
     suspend fun getPlayersOfBattle(id: Int): List<Player> = battleDao.getPlayersInBattle(id).first()
 
-    suspend fun  ensureGuestEntitiesExist() {
+    private suspend fun ensureGuestEntitiesExist() {
         val exists = playerDao.getPlayerByUsername("Guest1") != null
         if (exists)
             return
 
         val guestIds = mutableListOf<Int>()
         for (i in 1..4) {
-            val  id =playerDao.addPlayer(Player(username = "Guest$i", avatar = "default_avatar.png")).toInt()
+            val id = playerDao.addPlayer(Player(username = "Guest$i", avatar = "default_avatar.png")).toInt()
             guestIds.add(id)
         }
 

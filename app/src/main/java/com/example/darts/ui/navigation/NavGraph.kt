@@ -1,48 +1,57 @@
 package com.example.darts.ui.navigation
 
-import android.os.Build
-import androidx.annotation.RequiresApi
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
+import com.example.darts.engine.GameMode
+import com.example.darts.ui.screens.BattleLobbyScreen
+import com.example.darts.ui.screens.BattleSummaryScreen
+import com.example.darts.ui.screens.BattlesScreen
+import com.example.darts.ui.screens.GameImportScreen
 import com.example.darts.ui.screens.GameScreen
-import com.example.darts.ui.screens.*
+import com.example.darts.ui.screens.GameSettingsScreen
+import com.example.darts.ui.screens.GameSharingScreen
+import com.example.darts.ui.screens.GameTimelineScreen
+import com.example.darts.ui.screens.HomeScreen
+import com.example.darts.ui.screens.LegSummaryScreen
+import com.example.darts.ui.screens.MapScreen
+import com.example.darts.ui.screens.MatchSummaryScreen
+import com.example.darts.ui.screens.MomentsGalleryScreen
+import com.example.darts.ui.screens.PlayersScreen
+import com.example.darts.ui.screens.QuickPlaySettingsScreen
+import com.example.darts.ui.screens.SettingsScreen
+import com.example.darts.ui.screens.StatisticsOverviewScreen
 import com.example.darts.viewModel.BaseGameViewModel
 import com.example.darts.viewModel.CricketConfig
+import com.example.darts.viewModel.GameConfig
 import com.example.darts.viewModel.GameImportViewModel
-import com.example.darts.viewModel.GameSharingViewModel
 import com.example.darts.viewModel.GameViewModelCricket
+import com.example.darts.viewModel.GameViewModelHalveIt
 import com.example.darts.viewModel.GameViewModelX01
-import com.example.darts.viewModel.HomeViewModel
 import com.example.darts.viewModel.MapViewModel
 import com.example.darts.viewModel.QuickPlayViewModel
-import com.example.darts.viewModel.XO1Config
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
+import com.example.darts.viewModel.SimpleConfig
+import com.example.darts.viewModel.StartingPlayer
+import com.example.darts.viewModel.X01Config
 
-@RequiresApi(Build.VERSION_CODES.O)
 @Composable
 fun DartsNavGraph(
     navController: NavHostController = rememberNavController(),
     importViewModel: GameImportViewModel
 ) {
-    val uiState by importViewModel.uiState.collectAsState()
+    val importState by importViewModel.uiState.collectAsState()
 
-    // AUTO-NAVIGATION ENGINE
-    // Whenever parsedPayloadText is populated (not null), jump directly to the Import screen!
-    LaunchedEffect(uiState.parsedPayloadText) {
-        if (uiState.parsedPayloadText != null) {
-            // Customize this string/object to match whatever route key you use for GameImportScreen
+    LaunchedEffect(importState.parsedPayloadText) {
+        if (importState.parsedPayloadText != null) {
             navController.navigate(GameImportRoute) {
-                // Optional: Prevents stacking multiple copies of the import screen
                 launchSingleTop = true
             }
         }
@@ -52,9 +61,8 @@ fun DartsNavGraph(
         navController = navController,
         startDestination = HomeRoute
     ) {
-        // 1. Home Screen
+        // ── Home & quick play ─────────────────────────────────────────────
         composable<HomeRoute> {
-            val homeViewModel: HomeViewModel = hiltViewModel()
             HomeScreen(
                 onStartGame = { navController.navigate(QuickPlaySettingsRoute) },
                 onViewBattles = { navController.navigate(BattlesRoute) },
@@ -72,94 +80,45 @@ fun DartsNavGraph(
             QuickPlaySettingsScreen(
                 onBack = { navController.popBackStack() },
                 onStartGame = { playerCount, mode ->
-                    viewModel.launchQuickMatch(playerCount, mode) { gameId, isCricket, legs, target, doubleOut, masterIn, cutThroat ->
-                        if (isCricket) {
-                            navController.navigate(
-                                CricketGameRoute(
-                                    gameId = gameId,
-                                    maxLegs = legs,
-                                    cutThroat = cutThroat
-                                )
+                    viewModel.launchQuickMatch(playerCount, mode) { match ->
+                        navController.navigate(
+                            gameRoute(
+                                mode = match.mode,
+                                gameId = match.gameId,
+                                legs = match.legs,
+                                target = match.target,
+                                doubleOut = match.doubleOut,
+                                masterIn = match.masterIn,
+                                cutThroat = match.cutThroat,
                             )
-                        } else {
-                            navController.navigate(
-                                X01GameRoute(
-                                    gameId = gameId,
-                                    maxLegs = legs,
-                                    target = target,
-                                    doubleOut = doubleOut,
-                                    masterIn = masterIn
-                                )
-                            )
-                        }
+                        )
                     }
                 }
             )
         }
 
-        // 2. Battles List
+        // ── Battles ───────────────────────────────────────────────────────
         composable<BattlesRoute> {
             BattlesScreen(
                 battleViewModel = hiltViewModel(),
-                onBattleClick = { id ->
-                    navController.navigate(GameCreateScreenRoute(battleId = id))
-                },
+                onBattleClick = { id -> navController.navigate(BattleLobbyRoute(battleId = id)) },
                 addBattle = { navController.navigate(PlayersRoute(isSelection = true)) }
             )
         }
-        composable<MapRoute> {
-            val viewModel: MapViewModel = hiltViewModel()
-            val games by viewModel.games.collectAsState()
 
-            MapScreen(games = games)
-        }
-
-        // 3. Players Screen
-        composable<PlayersRoute> { backStackEntry ->
-            val args: PlayersRoute = backStackEntry.toRoute()
-            PlayersScreen(
-                isSelectionMode = args.isSelection,
-                battleViewModel = hiltViewModel(),
-                onPlayerClick = { player ->
-                    navController.navigate(
-                        PlayerStatsRoute(playerId = player.idPlayer, playerName = player.username)
-                    )
-                },
-                onBattleCreated = { id ->
-                    navController.navigate(GameCreateScreenRoute(battleId = id))
-                }
-            )
-        }
-
-        // 4. Player Stats  ← now uses StatisticsOverviewScreen
-        composable<PlayerStatsRoute> { backStackEntry ->
-            val args: PlayerStatsRoute = backStackEntry.toRoute()
-            StatisticsOverviewScreen(
-                playerId = args.playerId,
-                playerName = args.playerName,
-                onBack     = { navController.popBackStack() }
-            )
-        }
-
-        // 5. Game Lobby
-        composable<GameCreateScreenRoute> { backStackEntry ->
-            val args: GameCreateScreenRoute = backStackEntry.toRoute()
-            GameCreateScreen(
+        composable<BattleLobbyRoute> { backStackEntry ->
+            val args: BattleLobbyRoute = backStackEntry.toRoute()
+            BattleLobbyScreen(
                 battleId = args.battleId,
                 viewModel = hiltViewModel(),
                 onNewGame = { navController.navigate(GameSettingsRoute(battleId = args.battleId)) },
-                onBattleSummary = { battleId ->
-                    navController.navigate(BattleSummaryRoute(battleId = battleId))
-                },
-                onMatchSummary = { gameId ->
-                    navController.navigate(MatchSummaryRoute(gameId))
-                },
-                onMomentsTimeline = { gId -> navController.navigate(GameTimelineRoute(gameId = gId)) },
+                onBattleSummary = { battleId -> navController.navigate(BattleSummaryRoute(battleId = battleId)) },
+                onMatchSummary = { gameId -> navController.navigate(MatchSummaryRoute(gameId)) },
+                onMomentsTimeline = { gameId -> navController.navigate(GameTimelineRoute(gameId = gameId)) },
                 onBack = { navController.popBackStack() }
             )
         }
 
-        // 6. Game Settings
         composable<GameSettingsRoute> { backStackEntry ->
             val args: GameSettingsRoute = backStackEntry.toRoute()
             GameSettingsScreen(
@@ -167,106 +126,107 @@ fun DartsNavGraph(
                 viewModel = hiltViewModel(),
                 onBack = { navController.popBackStack() },
                 onStartMatch = { gameId, settings ->
-                    when (settings.type.lowercase()) {
-                        "cricket" -> navController.navigate(
-                            CricketGameRoute(
-                                gameId   = gameId,
-                                maxLegs  = settings.legs,
-                                cutThroat = settings.cutThroat,
-                                startingPlayerId = settings.startingPlayerId
-                            )
+                    navController.navigate(
+                        gameRoute(
+                            mode = settings.mode,
+                            gameId = gameId,
+                            legs = settings.legs,
+                            target = settings.startingScore.toIntOrNull() ?: 501,
+                            doubleOut = settings.doubleOut,
+                            masterIn = settings.masterIn,
+                            cutThroat = settings.cutThroat,
+                            startingPlayerId = settings.startingPlayerId,
                         )
-                        else -> navController.navigate(
-                            X01GameRoute(
-                                gameId    = gameId,
-                                maxLegs   = settings.legs,
-                                target    = settings.startingScore.toIntOrNull() ?: 501,
-                                doubleOut = settings.doubleOut,
-                                masterIn  = settings.masterIn,
-                                startingPlayerId = settings.startingPlayerId
-                            )
-                        )
-                    }
+                    )
                 }
             )
         }
 
-        // 7a. X01 Scoring Screen
+        composable<BattleSummaryRoute> { backStackEntry ->
+            val args: BattleSummaryRoute = backStackEntry.toRoute()
+            BattleSummaryScreen(
+                battleId = args.battleId,
+                onNavigateHome = { navController.popBackStack<HomeRoute>(inclusive = false) },
+                onBack = { navController.popBackStack() }
+            )
+        }
+
+        // ── Players & stats ───────────────────────────────────────────────
+        composable<PlayersRoute> { backStackEntry ->
+            val args: PlayersRoute = backStackEntry.toRoute()
+            PlayersScreen(
+                isSelectionMode = args.isSelection,
+                battleViewModel = hiltViewModel(),
+                onPlayerClick = { player ->
+                    navController.navigate(PlayerStatsRoute(playerId = player.idPlayer, playerName = player.username))
+                },
+                onBattleCreated = { id -> navController.navigate(BattleLobbyRoute(battleId = id)) }
+            )
+        }
+
+        composable<PlayerStatsRoute> { backStackEntry ->
+            val args: PlayerStatsRoute = backStackEntry.toRoute()
+            StatisticsOverviewScreen(
+                playerId = args.playerId,
+                playerName = args.playerName,
+                onBack = { navController.popBackStack() }
+            )
+        }
+
+        // Global statistics, no player preselected
+        composable<StatsRoute> {
+            StatisticsOverviewScreen(onBack = { navController.popBackStack() })
+        }
+
+        // ── Games ─────────────────────────────────────────────────────────
         composable<X01GameRoute> { backStackEntry ->
             val args: X01GameRoute = backStackEntry.toRoute()
-            val config = XO1Config(
-                target    = args.target,
-                doubleOut = args.doubleOut,
-                masterIn  = args.masterIn,
-                startingPlayerId = args.startingPlayerId
-            )
-            val viewModel: BaseGameViewModel = hiltViewModel<GameViewModelX01>()
-            LaunchedEffect(args.gameId) {
-                viewModel.loadGame(gameId = args.gameId, config = config, maxLegs = args.maxLegs)
-            }
-            GameScreen(
-                viewModel = viewModel,
-                onLegSummary = { gameId, legNumber ->
-                    viewModel.consumeNavigationEvent()
-                    navController.navigate(LegSummaryRoute(gameId = gameId, legNumber = legNumber))
-                },
-                onMatchSummary = { gameId ->
-                    viewModel.consumeNavigationEvent()
-                    navController.navigate(MatchSummaryRoute(gameId)) {
-                        popUpTo<GameCreateScreenRoute>()
-                    }
-                },
-                onNavigateBack = {
-                    val gameRepository = viewModel.getGameRepository()
-                    CoroutineScope(Dispatchers.IO).launch {
-                        gameRepository.cleanupUnfinishedGames()
-                    }
-                    navController.navigate(HomeRoute)
-                }
-
+            GameRouteContent(
+                navController = navController,
+                backStackEntry = backStackEntry,
+                viewModel = hiltViewModel<GameViewModelX01>(),
+                gameId = args.gameId,
+                targetLegs = args.targetLegs,
+                config = X01Config(
+                    target = args.target,
+                    doubleOut = args.doubleOut,
+                    masterIn = args.masterIn,
+                    startingPlayerId = args.startingPlayerId
+                ),
             )
         }
 
-        // 7b. Cricket Scoring Screen
         composable<CricketGameRoute> { backStackEntry ->
             val args: CricketGameRoute = backStackEntry.toRoute()
-            val config = CricketConfig(
-                cutthroat = args.cutThroat,
-                startingPlayerId = args.startingPlayerId
-                )
-            val viewModel: BaseGameViewModel = hiltViewModel<GameViewModelCricket>()
-            LaunchedEffect(args.gameId) {
-                viewModel.loadGame(gameId = args.gameId, config = config, maxLegs = args.maxLegs)
-            }
-            GameScreen(
-                viewModel = viewModel,
-                onLegSummary = { gameId, legNumber ->
-                    viewModel.consumeNavigationEvent()
-                    navController.navigate(LegSummaryRoute(gameId = gameId, legNumber = legNumber))
-                },
-                onMatchSummary = { gameId ->
-                    viewModel.consumeNavigationEvent()
-                    navController.navigate(MatchSummaryRoute(gameId)) {
-                        popUpTo<GameCreateScreenRoute>()
-                    }
-                },
-                onNavigateBack = {
-                    val gameRepository = viewModel.getGameRepository()
-                    CoroutineScope(Dispatchers.IO).launch {
-                        gameRepository.cleanupUnfinishedGames()
-                    }
-                    navController.navigate(HomeRoute)
-                }
+            GameRouteContent(
+                navController = navController,
+                backStackEntry = backStackEntry,
+                viewModel = hiltViewModel<GameViewModelCricket>(),
+                gameId = args.gameId,
+                targetLegs = args.targetLegs,
+                config = CricketConfig(cutThroat = args.cutThroat, startingPlayerId = args.startingPlayerId),
             )
         }
 
-        // 8. Summaries
+        composable<HalveItGameRoute> { backStackEntry ->
+            val args: HalveItGameRoute = backStackEntry.toRoute()
+            GameRouteContent(
+                navController = navController,
+                backStackEntry = backStackEntry,
+                viewModel = hiltViewModel<GameViewModelHalveIt>(),
+                gameId = args.gameId,
+                targetLegs = args.targetLegs,
+                config = SimpleConfig(startingPlayerId = args.startingPlayerId),
+            )
+        }
+
+        // ── Summaries ─────────────────────────────────────────────────────
         composable<LegSummaryRoute> { backStackEntry ->
             val args: LegSummaryRoute = backStackEntry.toRoute()
             LegSummaryScreen(
-                gameId    = args.gameId,
+                gameId = args.gameId,
                 legNumber = args.legNumber,
-                onBack     = { navController.popBackStack() },
+                onBack = { navController.popBackStack() },
                 onContinue = { navController.popBackStack() }
             )
         }
@@ -276,80 +236,114 @@ fun DartsNavGraph(
             MatchSummaryScreen(
                 gameId = args.gameId,
                 onBack = {
-                    val poppedToLobby = navController.popBackStack<GameCreateScreenRoute>(inclusive = false)
-                    if (!poppedToLobby) {
-                        navController.popBackStack()
-                    }
+                    // Back to the battle lobby when the match was started from one.
+                    val poppedToLobby = navController.popBackStack<BattleLobbyRoute>(inclusive = false)
+                    if (!poppedToLobby) navController.popBackStack()
                 },
-                onNavigateHome = {
-                    navController.navigate(HomeRoute) {
-                        popUpTo<HomeRoute>()
-                    }
-                }
+                onNavigateHome = { navController.popBackStack<HomeRoute>(inclusive = false) }
             )
         }
 
-        composable<BattleSummaryRoute> { backStackEntry ->
-            val args: BattleSummaryRoute = backStackEntry.toRoute()
-            BattleSummaryScreen(
-                battleId = args.battleId,
-                onNavigateHome = {
-                    navController.navigate(HomeRoute) {
-                        popUpTo<HomeRoute>()
-                    }
-                },
-                onBack = {
-                    navController.popBackStack()
-                }
-            )
-        }
-
-        // 9. Moments Gallery
+        // ── Moments & map ─────────────────────────────────────────────────
         composable<MomentsGalleryRoute> {
             MomentsGalleryScreen(onBack = { navController.popBackStack() })
         }
 
-        // 10. Timeline Screen
         composable<GameTimelineRoute> { backStackEntry ->
             val args: GameTimelineRoute = backStackEntry.toRoute()
             GameTimelineScreen(gameId = args.gameId, onBack = { navController.popBackStack() })
         }
 
-        // 11. Statistics Overview (global, no player context)
-        composable<StatsRoute> {
-            StatisticsOverviewScreen(
-                onBack = { navController.popBackStack() }
-            )
+        composable<MapRoute> {
+            val viewModel: MapViewModel = hiltViewModel()
+            val games by viewModel.games.collectAsState()
+            MapScreen(games = games)
         }
 
-        // 12. Settings Screen
+        // ── Settings & sharing ────────────────────────────────────────────
         composable<SettingsRoute> {
             SettingsScreen(
-                onBack = {
-                    navController.popBackStack()
-                },
+                onBack = { navController.popBackStack() },
                 onImportData = { navController.navigate(GameImportRoute) }
             )
         }
 
-        // 14. Game Sharing Screen
         composable<GameSharingRoute> {
-            val gameSharingViewModel: GameSharingViewModel = hiltViewModel()
             GameSharingScreen(
                 onBack = { navController.popBackStack() },
                 onImportData = { navController.navigate(GameImportRoute) },
-                viewModel = gameSharingViewModel
+                viewModel = hiltViewModel()
             )
         }
 
-        // 15. Game Import Screen
         composable<GameImportRoute> {
             GameImportScreen(
-                onBack = {
-                    navController.popBackStack()
-                },
+                onBack = { navController.popBackStack() },
                 viewModel = importViewModel
             )
         }
     }
+}
+
+@Composable
+private fun GameRouteContent(
+    navController: NavHostController,
+    backStackEntry: NavBackStackEntry,
+    viewModel: BaseGameViewModel<*, *>,
+    gameId: Int,
+    targetLegs: Int,
+    config: GameConfig,
+) {
+    LaunchedEffect(gameId) {
+        viewModel.loadGame(gameId = gameId, targetLegs = targetLegs, config = config)
+    }
+    GameScreen(
+        viewModel = viewModel,
+        onLegSummary = { id, legNumber ->
+            viewModel.consumeNavigationEvent()
+            navController.navigate(LegSummaryRoute(gameId = id, legNumber = legNumber))
+        },
+        onMatchSummary = { id ->
+            viewModel.consumeNavigationEvent()
+            navController.navigate(MatchSummaryRoute(id)) {
+                // The finished game must not be reachable with back.
+                popUpTo(backStackEntry.destination.id) { inclusive = true }
+            }
+        },
+        onNavigateBack = {
+            viewModel.abandonGame()
+            navController.popBackStack<HomeRoute>(inclusive = false)
+        }
+    )
+}
+
+private fun gameRoute(
+    mode: GameMode,
+    gameId: Int,
+    legs: Int,
+    target: Int,
+    doubleOut: Boolean,
+    masterIn: Boolean,
+    cutThroat: Boolean,
+    startingPlayerId: Int = StartingPlayer.RANDOM,
+): GameRoute = when (mode) {
+    GameMode.X01 -> X01GameRoute(
+        gameId = gameId,
+        targetLegs = legs,
+        target = target,
+        doubleOut = doubleOut,
+        masterIn = masterIn,
+        startingPlayerId = startingPlayerId,
+    )
+    GameMode.CRICKET -> CricketGameRoute(
+        gameId = gameId,
+        targetLegs = legs,
+        cutThroat = cutThroat,
+        startingPlayerId = startingPlayerId,
+    )
+    GameMode.HALVE_IT -> HalveItGameRoute(
+        gameId = gameId,
+        targetLegs = legs,
+        startingPlayerId = startingPlayerId,
+    )
 }

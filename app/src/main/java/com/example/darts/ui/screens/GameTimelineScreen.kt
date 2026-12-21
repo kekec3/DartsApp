@@ -1,5 +1,6 @@
 package com.example.darts.ui.screens
 
+import android.content.Context
 import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.widget.Toast
@@ -7,16 +8,48 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.filled.Adjust
+import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.EmojiEmotions
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -31,98 +64,30 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import coil.compose.AsyncImage
 import com.example.darts.db.entities.Moment
 import com.example.darts.db.entities.MomentType
-import com.example.darts.db.repositories.GameRepository
-import com.example.darts.db.repositories.MomentRepository
+import com.example.darts.ui.theme.AccentGreen
+import com.example.darts.ui.theme.BlackPrimary
+import com.example.darts.utils.resolveMediaFile
+import com.example.darts.utils.resolveMediaModel
+import com.example.darts.viewModel.GameTimelineViewModel
 import com.example.darts.viewModel.TurnSummary
-import com.google.gson.Gson
-import com.google.gson.reflect.TypeToken
-import dagger.hilt.EntryPoint
-import dagger.hilt.InstallIn
-import dagger.hilt.android.EntryPointAccessors
-import dagger.hilt.components.SingletonComponent
-import java.io.File
-
-// --- UNIFIED TIMELINE MODEL ---
-sealed interface TimelineEvent {
-    val turnNumber: Int
-
-    data class Turn(
-        val summary: TurnSummary
-    ) : TimelineEvent {
-        override val turnNumber: Int = summary.turnNumber
-    }
-
-    data class MatchMoment(
-        val moment: Moment
-    ) : TimelineEvent {
-        override val turnNumber: Int = moment.turnNumber
-    }
-}
-
-@EntryPoint
-@InstallIn(SingletonComponent::class)
-interface TimelineEntryPoint {
-    fun momentRepository(): MomentRepository
-    fun gameRepository(): GameRepository
-}
+import com.example.darts.viewModel.states.TimelineEvent
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GameTimelineScreen(
     gameId: Int,
     onBack: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    viewModel: GameTimelineViewModel = hiltViewModel()
 ) {
-    val context = LocalContext.current.applicationContext
-    val entryPoint = remember {
-        EntryPointAccessors.fromApplication(context, TimelineEntryPoint::class.java)
-    }
+    LaunchedEffect(gameId) { viewModel.setGameId(gameId) }
+    val timeline by viewModel.timeline.collectAsState()
 
-    val momentRepository = entryPoint.momentRepository()
-    val gameRepository = entryPoint.gameRepository()
-
-    // ── Data Streams ────────────────────────────────────────────────────────
-    val moments by momentRepository.getMomentsForGame(gameId).collectAsState(initial = emptyList())
-    var turnHistory by remember { mutableStateOf<List<TurnSummary>>(emptyList()) }
-
-    // Read and deserialize post-match JSON data snapshot
-    LaunchedEffect(gameId) {
-        val game = gameRepository.getGameById(gameId)
-        if (game?.history != null) {
-            try {
-                val type = object : TypeToken<List<TurnSummary>>() {}.type
-                turnHistory = Gson().fromJson(game.history, type)
-            } catch (e: Exception) {
-                e.printStackTrace()
-            }
-        }
-    }
-
-    // ── Chronological Interleaving Engine ──────────────────────────────────
-    val combinedTimeline = remember(moments, turnHistory) {
-        val events = mutableListOf<TimelineEvent>()
-
-        // Group captured media contextual blocks by their designated turn number anchors
-        val momentsByTurn = moments.groupBy { it.turnNumber }
-
-        // Safely extract and inject untagged/pre-game moments before turn records begin
-        momentsByTurn[0]?.forEach { events.add(TimelineEvent.MatchMoment(it)) }
-
-        // Sort match progression turns sequentially and interleave matched moments immediately after
-        turnHistory.sortedBy { it.turnNumber }.forEach { turn ->
-            events.add(TimelineEvent.Turn(turn))
-            momentsByTurn[turn.turnNumber]?.forEach { moment ->
-                events.add(TimelineEvent.MatchMoment(moment))
-            }
-        }
-        events
-    }
-
-    // ── Main UI Layout ──────────────────────────────────────────────────────
-    Column(modifier = modifier.fillMaxSize().background(Color(0xFF0B0F0C))) {
+    Column(modifier = modifier.fillMaxSize().background(BlackPrimary)) {
         TopAppBar(
             title = { Text("GAME TIMELINE", fontWeight = FontWeight.Black, letterSpacing = 1.sp, color = Color.White) },
             navigationIcon = {
@@ -133,7 +98,7 @@ fun GameTimelineScreen(
             colors = TopAppBarDefaults.topAppBarColors(containerColor = Color(0xFF111612))
         )
 
-        if (combinedTimeline.isEmpty()) {
+        if (timeline.isEmpty()) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text(text = "No timeline events recorded", color = Color.Gray, fontSize = 16.sp)
             }
@@ -143,28 +108,11 @@ fun GameTimelineScreen(
                 contentPadding = PaddingValues(horizontal = 24.dp, vertical = 32.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                itemsIndexed(combinedTimeline) { index, event ->
-                    // Dynamic horizontal zig-zag coordinate mapper
-                    val positionPattern = when (index % 4) {
-                        0 -> Alignment.Start
-                        1 -> Alignment.CenterHorizontally
-                        2 -> Alignment.End
-                        else -> Alignment.CenterHorizontally
-                    }
-
-                    val nextPositionPattern = if (index + 1 < combinedTimeline.size) {
-                        when ((index + 1) % 4) {
-                            0 -> Alignment.Start
-                            1 -> Alignment.CenterHorizontally
-                            2 -> Alignment.End
-                            else -> Alignment.CenterHorizontally
-                        }
-                    } else null
-
-                    GameMapNodeRow(
+                itemsIndexed(timeline, key = { _, event -> event.key }) { index, event ->
+                    TimelineNodeRow(
                         event = event,
-                        currentAlignment = positionPattern,
-                        nextAlignment = nextPositionPattern
+                        currentAlignment = zigZagAlignment(index),
+                        nextAlignment = if (index + 1 < timeline.size) zigZagAlignment(index + 1) else null
                     )
                 }
             }
@@ -172,8 +120,15 @@ fun GameTimelineScreen(
     }
 }
 
+/** Horizontal position of the node at [index]: start, center, end, center, ... */
+private fun zigZagAlignment(index: Int): Alignment.Horizontal = when (index % 4) {
+    0 -> Alignment.Start
+    2 -> Alignment.End
+    else -> Alignment.CenterHorizontally
+}
+
 @Composable
-fun GameMapNodeRow(
+fun TimelineNodeRow(
     event: TimelineEvent,
     currentAlignment: Alignment.Horizontal,
     nextAlignment: Alignment.Horizontal?
@@ -225,7 +180,7 @@ fun GameMapNodeRow(
 
                 drawPath(
                     path = curvedPath,
-                    color = Color(0xFF76B947).copy(alpha = 0.45f),
+                    color = AccentGreen.copy(alpha = 0.45f),
                     style = Stroke(
                         width = 7.dp.toPx(),
                         cap = StrokeCap.Round,
@@ -244,7 +199,7 @@ fun GameMapNodeRow(
             Surface(
                 modifier = Modifier
                     .size(54.dp)
-                    .border(3.dp, Color(0xFF76B947), CircleShape),
+                    .border(3.dp, AccentGreen, CircleShape),
                 shape = CircleShape,
                 color = Color(0xFF161B17),
                 shadowElevation = 8.dp
@@ -260,7 +215,7 @@ fun GameMapNodeRow(
                             }
                         },
                         contentDescription = null,
-                        tint = Color(0xFF76B947),
+                        tint = AccentGreen,
                         modifier = Modifier.size(24.dp)
                     )
                 }
@@ -268,7 +223,7 @@ fun GameMapNodeRow(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            // Info Details Popup Board Card Selector Switching
+            // Event details card
             Card(
                 shape = RoundedCornerShape(16.dp),
                 colors = CardDefaults.cardColors(containerColor = Color(0xFF1E2520)),
@@ -327,7 +282,7 @@ private fun TimelineTurnCardContent(turn: TurnSummary) {
         ) {
             Text(
                 text = "+${turn.turnScore}",
-                color = Color(0xFF76B947),
+                color = AccentGreen,
                 fontSize = 18.sp,
                 fontWeight = FontWeight.ExtraBold
             )
@@ -343,14 +298,12 @@ private fun TimelineTurnCardContent(turn: TurnSummary) {
 }
 
 @Composable
-private fun TimelineMomentCardContent(moment: Moment, context: android.content.Context) {
+private fun TimelineMomentCardContent(moment: Moment, context: Context) {
     var activePlayer by remember { mutableStateOf<MediaPlayer?>(null) }
     val isPlaying = activePlayer != null
 
-    val physicalFile = remember(moment.contentValue) {
-        val path = moment.contentValue
-        if (path.startsWith("/")) File(path) else File(context.filesDir, path)
-    }
+    val audioFile = remember(moment.contentValue) { resolveMediaFile(context, moment.contentValue) }
+    val imageModel = remember(moment.contentValue) { resolveMediaModel(context, moment.contentValue) }
 
     DisposableEffect(moment.idMoment) {
         onDispose {
@@ -364,7 +317,7 @@ private fun TimelineMomentCardContent(moment: Moment, context: android.content.C
     when (moment.type) {
         MomentType.PHOTO -> {
             AsyncImage(
-                model = physicalFile,
+                model = imageModel,
                 contentDescription = "Match Snapshot",
                 modifier = Modifier
                     .fillMaxWidth()
@@ -384,7 +337,7 @@ private fun TimelineMomentCardContent(moment: Moment, context: android.content.C
                             }
                             activePlayer = null
                         } else {
-                            if (physicalFile.exists()) {
+                            if (audioFile.exists()) {
                                 try {
                                     val newPlayer = MediaPlayer().apply {
                                         setAudioAttributes(
@@ -393,7 +346,7 @@ private fun TimelineMomentCardContent(moment: Moment, context: android.content.C
                                                 .setUsage(AudioAttributes.USAGE_MEDIA)
                                                 .build()
                                         )
-                                        setDataSource(physicalFile.absolutePath)
+                                        setDataSource(audioFile.absolutePath)
                                         prepare()
                                         start()
                                         setOnCompletionListener {
@@ -415,12 +368,12 @@ private fun TimelineMomentCardContent(moment: Moment, context: android.content.C
                     Icon(
                         imageVector = if (isPlaying) Icons.Default.Stop else Icons.Default.PlayArrow,
                         contentDescription = null,
-                        tint = Color(0xFF76B947)
+                        tint = AccentGreen
                     )
                 }
                 Spacer(modifier = Modifier.width(12.dp))
                 Text(
-                    text = if (isPlaying) "Playing note..." else "Listen Voice Note",
+                    text = if (isPlaying) "Playing note..." else "Listen to Voice Note",
                     color = Color.LightGray,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Medium

@@ -1,4 +1,4 @@
-package com.example.darts.db.hilt
+package com.example.darts.di
 
 import android.content.Context
 import com.google.android.gms.location.FusedLocationProviderClient
